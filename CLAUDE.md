@@ -6,10 +6,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
 ## Tech
 - Plain HTML, CSS, JavaScript. No frameworks, no build tools, no server.
 - Files: index.html, style.css, script.js, data.js + words.js (both generated),
-  convert_kanji.py, convert_words.py
+  convert_kanji.py, convert_words.py, README.md, .gitignore, .vercelignore
 - data.js and words.js are loaded BEFORE script.js in index.html.
 - jlpt-csv/ holds the downloaded source CSVs; it is input only, never served.
-- Opens directly in the browser. Will be hosted on GitHub Pages later.
+- Opens directly in the browser (index.html). Deployed on Vercel — see Deployment.
 - Both modes now run on real data; there is no sample data left in script.js.
 
 ## Structure
@@ -18,7 +18,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
     word count (10/20/40/80 or custom number)
   - #game: 単語 mode
   - #kanji-game: 漢字 mode
-  - #summary: 漢字 mode results (score + skipped kanji for review)
+  - #summary: results for BOTH modes (score + skipped items for review)
 - Header with ☰ menu (left), a 「3 / 20」 progress counter (centre, `hidden`
   outside a game) and ⚙ settings (right). The two buttons are not functional yet.
 - Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
@@ -32,8 +32,8 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - 単語 mode: shows the word, user types the reading, Enter checks
   (ignores Enter while IME is composing via event.isComposing).
   It has the same わからない / 次へ flow and the same results screen as 漢字 mode.
-  Correct → next word; after the last word → alert and return home.
-- Sample data: 5 words per level in `wordLists` ({ kanji, reading }).
+  Correct → reveal, then Enter / 次へ → next word; after the last word → #summary.
+  The old alert() is gone from both modes. Data comes from words.js.
 
 ## Done: 漢字 mode
 - Mode buttons (.mode-btn) select like the other buttons; スタート checks that a mode
@@ -143,11 +143,33 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - その他 and 超難 are 漢字-mode only: `.level-btn.kanji-only` buttons are hidden
   (and deselected) when 単語 mode is chosen — `wordLists` has no data for them.
 
+## Deployment
+- Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
+- Hosted on Vercel as a static site. No build step, no framework preset
+  (Framework Preset: Other, no build command, output directory = the repo root).
+- **Every push to `main` redeploys automatically.** A push to any other branch
+  gets its own preview URL. There is nothing to run by hand.
+- `vercel.json` is deliberately absent — a root index.html with no build command
+  needs no config. Only add one for rewrites, headers or redirects.
+- `.vercelignore` keeps the source data out of the *deployment* while it stays in
+  Git: jlpt-csv/, kanji.json, kanji-jouyou.json, both convert_*.py, CLAUDE.md.
+  So the live site is just index.html + style.css + script.js + data.js +
+  words.js (~2 MB). If you add a file the page needs, make sure it is not
+  ignored here.
+- data.js and words.js are generated but ARE committed, because the site has no
+  build step — the deployment serves them as-is. Regenerate and commit them
+  after changing either converter.
+- README.md carries the required license credits and must keep matching the
+  footer in index.html. The chain is longer than it looks: kanji.json comes from
+  kanji-data (MIT) but the data in it is KANJIDIC (EDRDG, CC BY-SA 4.0), and the
+  CSVs come from open-anki-jlpt-decks (Jonathan Waller's lists, CC BY).
+- Supabase: not used yet; planned for accounts/progress later.
+
 ## Planned
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.
-- Real N5–N1 *word* data for 単語 mode (kanji data is done).
+- Accounts and saved progress (Supabase) — nothing built yet.
 - Maybe trim 超難 (~10,000 very rare kanji) down by frequency ranking.
 - Timer, speed stats, mistake review.
 
