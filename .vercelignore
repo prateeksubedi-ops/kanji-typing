@@ -1,0 +1,9 @@
+# These stay in the Git repo (so data.js / words.js can be regenerated) but
+# there is no reason to upload them to the live site. Delete this file if you
+# ever want the raw source data served too.
+jlpt-csv/
+kanji.json
+kanji-jouyou.json
+convert_kanji.py
+convert_words.py
+CLAUDE.md

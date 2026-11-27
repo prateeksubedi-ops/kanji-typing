@@ -1,0 +1,460 @@
+/* ===========================================================
+   色は全部ここの「カスタムプロパティ」(--name) で決める。
+   使うときは var(--name) と書く。
+   ダークテーマは下の @media で、この変数を上書きするだけ。
+   =========================================================== */
+
+:root {
+    /* --- ページ全体 --- */
+    --bg: #FBEAF0;
+    --text: #4B1528;
+    --muted: #993556;
+    --border: #ED93B1;
+
+    /* --- ふつうのボタン --- */
+    --btn-bg: #FFFFFF;
+
+    /* --- 選んだボタン / スタート --- */
+    --accent: #D4537E;
+    --accent-text: #FFFFFF;
+
+    /* --- 漢字・単語の表示 --- */
+    --kanji-color: #4B1528;
+    --kanji-font: sans-serif;
+    --card-bg: #FFFFFF;
+    --card-shadow: 0 2px 10px rgba(75, 21, 40, 0.10);
+
+    /* --- 入力欄 (単語モードと 自由) --- */
+    --input-bg: #FFFFFF;
+    --input-border: #ED93B1;
+    --input-text: #4B1528;
+
+    /* --- 音読みの入力欄 --- */
+    --on-bg: #E1F5EE;
+    --on-border: #5DCAA5;
+    --on-text: #0F6E56;
+
+    /* --- 訓読みの入力欄 --- */
+    --kun-bg: #EEEDFE;
+    --kun-border: #AFA9EC;
+    --kun-text: #534AB7;
+
+    /* --- 正解 / まちがい の色 --- */
+    --ok: #0F6E56;
+    --ng: #B3203F;
+
+    /* --- 区切り線 --- */
+    --line: #F0C9D8;
+}
+
+/* 端末の設定がダークのときだけ、色を入れ替える。
+   変数を上書きするだけなので、下のレイアウトの指定はそのまま使える。 */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #042C53;
+        --text: #E6F1FB;
+        --muted: #85B7EB;
+        --border: #378ADD;
+
+        --btn-bg: #0C447C;
+
+        --accent: #EF9F27;
+        --accent-text: #412402;
+
+        --kanji-color: #FAC775;
+        --kanji-font: serif;
+        --card-bg: transparent;      /* ダークではカードにしない */
+        --card-shadow: none;
+
+        --input-bg: #0C447C;
+        --input-border: #378ADD;
+        --input-text: #E6F1FB;
+
+        --on-bg: #04342C;
+        --on-border: #1D9E75;
+        --on-text: #9FE1CB;
+
+        --kun-bg: #26215C;
+        --kun-border: #7F77DD;
+        --kun-text: #CECBF6;
+
+        --ok: #6FDCB6;
+        --ng: #FF9A8B;
+
+        --line: #0C447C;
+    }
+}
+
+/* ===== ページ全体 ===== */
+
+body {
+    font-family: sans-serif;
+    text-align: center;
+    background-color: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 80px 16px 0;   /* 上はヘッダーのぶん、左右はスマホ用のすきま */
+}
+
+h1,
+h2 {
+    color: var(--text);
+}
+
+h2 {
+    font-size: 18px;
+    color: var(--muted);
+}
+
+/* ===== ヘッダー ===== */
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 16px;
+    background-color: var(--bg);
+}
+
+header button {
+    font-size: 24px;
+    background: none;
+    border: none;
+    color: var(--text);
+    cursor: pointer;
+}
+
+/* 「3 / 20」のカウンター。ゲーム中だけ出す。 */
+#progress[hidden] {
+    display: none;
+}
+
+#progress {
+    font-size: 17px;
+    font-weight: bold;
+    color: var(--muted);
+    letter-spacing: 1px;
+}
+
+/* ===== ボタン ===== */
+
+.options {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;        /* せまい画面では折り返す */
+    gap: 12px;
+    margin-bottom: 40px;
+}
+
+/* hidden 属性のボタンは確実に消す (.options の display より優先させる) */
+.options button[hidden] {
+    display: none;
+}
+
+.options button {
+    font-size: 20px;
+    padding: 12px 20px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background-color: var(--btn-bg);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.options button.selected {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+/* スタート と ホームへ は「ピル」(まるい棒) の形 */
+#start-btn,
+#home-btn {
+    font-size: 22px;
+    padding: 14px 48px;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    cursor: pointer;
+}
+
+/* わからない / 次へ は、ふちだけのピル (単語モードと漢字モードで共通)。
+   ".options button" の方が強いので、こちらも button を付けて勝たせる。 */
+.options button.skip-btn {
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--accent);
+    padding: 10px 28px;
+    font-size: 18px;
+}
+
+/* ===== 入力欄 ===== */
+
+#answer,
+#custom-count,
+.reading-row input {
+    border-radius: 12px;
+    border: 2px solid var(--input-border);
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    text-align: center;
+}
+
+#answer {
+    font-size: 24px;
+    padding: 10px;
+    width: min(300px, 100%);
+    box-sizing: border-box;
+}
+
+/* 自由入力はてんせんのふちにして、ボタンと区別する */
+#custom-count {
+    font-size: 20px;
+    width: 80px;
+    padding: 12px;
+    border-style: dashed;
+}
+
+/* ===== 単語モード / 漢字モードの表示 ===== */
+
+#word,
+#kanji {
+    color: var(--kanji-color);
+    font-family: var(--kanji-font);
+    background-color: var(--card-bg);
+    box-shadow: var(--card-shadow);
+    border-radius: 22px;
+    display: inline-block;
+    padding: 16px 40px;
+}
+
+#word {
+    font-size: 60px;
+    margin: 30px 0;
+}
+
+#kanji {
+    font-size: 100px;
+    margin: 20px 0;
+    line-height: 1.1;
+}
+
+/* ===== 音読み / 訓読みの行 ===== */
+
+/* hidden 属性の行は確実に消す。
+   .reading-row の display: flex はブラウザ標準の [hidden] より強いので、
+   こう書かないと「読みが無い行」が消えずに残ってしまう。 */
+.reading-row[hidden] {
+    display: none;
+}
+
+.reading-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.reading-row label {
+    font-size: 20px;
+    width: 80px;
+    color: var(--muted);
+    text-align: right;
+}
+
+.reading-row input {
+    font-size: 22px;
+    padding: 10px;
+    width: min(240px, 100%);
+    box-sizing: border-box;
+}
+
+/* 音読みと訓読みで色を変えて、どちらの箱か一目で分かるようにする */
+#on-answer {
+    background-color: var(--on-bg);
+    border-color: var(--on-border);
+    color: var(--on-text);
+}
+
+#kun-answer {
+    background-color: var(--kun-bg);
+    border-color: var(--kun-border);
+    color: var(--kun-text);
+}
+
+/* 答えを見せている間、入力の箱は読み取り専用になる。
+   色はそのままで、うすくして「もう入れられない」ことを伝える。 */
+.reading-row input:read-only,
+#answer:read-only {
+    opacity: 0.55;
+}
+
+/* ===== 判定と答えの表示 ===== */
+
+#result,
+#kanji-result {
+    font-size: 22px;
+    margin-top: 24px;
+}
+
+/* 色はここで決める。#result に color を書くと id の方が強くて、
+   下の .feedback.ok / .ng の色が効かなくなるので書かない。 */
+.feedback {
+    color: var(--text);
+}
+
+.feedback.ok {
+    color: var(--ok);
+    font-weight: bold;
+}
+
+.feedback.ng {
+    color: var(--ng);
+    font-weight: bold;
+}
+
+.feedback.skip {
+    color: var(--muted);
+}
+
+/* 答えの表示。単語モード (#word-answer) と漢字モード (#all-readings) で共通 */
+.reveal {
+    font-size: 18px;
+    color: var(--muted);
+}
+
+.reveal p {
+    margin: 6px 0;
+}
+
+#word-readings {
+    font-size: 20px;
+}
+
+/* 合っていた読みは ✓ 付きで、正解の色にする */
+.reading-ok {
+    color: var(--ok);
+    font-weight: bold;
+}
+
+/* 英語の意味は小さめ・うすめ */
+.reveal-meanings,
+.skipped-meaning {
+    font-size: 14px;
+    color: var(--muted);
+    opacity: 0.8;
+}
+
+/* ===== 結果画面 ===== */
+
+#score {
+    font-size: 28px;
+    margin: 30px 0;
+    color: var(--text);
+}
+
+#skipped-title {
+    font-size: 18px;
+    color: var(--muted);
+}
+
+#skipped-list {
+    margin: 0 auto 40px;
+    max-width: 520px;
+    text-align: left;
+}
+
+.skipped-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+}
+
+.skipped-kanji {
+    font-size: 32px;
+    width: 48px;
+    text-align: center;
+    color: var(--kanji-color);
+    font-family: var(--kanji-font);
+    flex-shrink: 0;
+}
+
+/* 結果画面では意味を読みの下の行に出す。
+   display を指定した要素は hidden が効かなくなるので、必ず一緒に書く。 */
+.skipped-meaning[hidden] {
+    display: none;
+}
+
+.skipped-meaning {
+    display: block;
+}
+
+/* ===== フッター ===== */
+
+footer {
+    margin-top: 60px;
+    padding: 20px;
+    font-size: 13px;
+    color: var(--muted);
+    opacity: 0.8;
+}
+
+footer a {
+    color: var(--muted);
+}
+
+/* ===== スマホ幅 ===== */
+
+@media (max-width: 480px) {
+    body {
+        padding-top: 72px;
+    }
+
+    #word {
+        font-size: 44px;
+        padding: 12px 24px;
+    }
+
+    #kanji {
+        font-size: 80px;
+        padding: 12px 24px;
+    }
+
+    .options {
+        gap: 8px;
+    }
+
+    .options button {
+        font-size: 18px;
+        padding: 10px 16px;
+    }
+
+    /* 音読み / 訓読み は「ラベルの上に入力欄」の縦ならびにする */
+    .reading-row {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .reading-row label {
+        width: auto;
+        text-align: center;
+    }
+
+    .reading-row input {
+        width: min(300px, 100%);
+    }
+
+    #start-btn,
+    #home-btn {
+        padding: 14px 40px;
+    }
+}

@@ -1,0 +1,24 @@
+# Node / tooling (not used yet, but keep them out)
+node_modules/
+
+# Environment files and secrets
+.env
+.env.*
+
+# Vercel
+.vercel/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# Source data repos that get cloned/extracted in here.
+# kanji.json and kanji-jouyou.json themselves ARE committed (see README).
+kanji-data/
+kanji-data-*/
+open-anki-jlpt-decks/
+open-anki-jlpt-decks-*/

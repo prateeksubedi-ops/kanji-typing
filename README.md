@@ -1,0 +1,132 @@
+# 漢字タイピング (Kanji Typing)
+
+A small website for practicing Japanese readings by typing. It shows you a JLPT
+vocabulary word or a single kanji, and you type the reading in kana.
+
+No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
+
+## Features
+
+- **単語 mode** — a word is shown, you type its reading. Words with several
+  accepted readings (`いい` / `よい`) accept any of them.
+- **漢字 mode** — a single kanji is shown, you type one valid 音読み *and* one
+  valid 訓読み. 訓読み is typed in full, with okurigana (`たべる`, not `た`).
+  Kanji that have no 音読み (or no 訓読み) hide that box.
+- **Levels** — N5–N4–N3–N2–N1, plus その他 (remaining 常用漢字) and 超難
+  (everything else in KANJIDIC). The last two are 漢字-mode only.
+- **Length** — 10 / 20 / 40 / 80 questions, or type your own number.
+- **わからない / 次へ** — skip a question with the button or the Esc key. The
+  full answer is revealed, with a ✓ on anything you had already typed
+  correctly. The same reveal happens after a correct answer, so you always see
+  the complete reading and the English meaning before moving on.
+- **Results screen** — 「正解 X / スキップ Y」 plus every skipped item listed with
+  its readings and meanings, for review.
+- **Light and dark themes** — switched automatically from the OS setting via
+  `prefers-color-scheme`. Works down to phone width.
+- Typing with a Japanese IME is handled properly: Enter and Esc are ignored
+  while the IME is still composing, and katakana input is accepted wherever
+  hiragana is (and vice versa).
+
+## Running it locally
+
+Open `index.html` in a browser. That's all — there is nothing to install or build.
+
+If you prefer to serve it over HTTP (some browser extensions refuse `file://`
+pages):
+
+```sh
+python -m http.server 8000
+# then open http://localhost:8000
+```
+
+## Regenerating the data
+
+`data.js` and `words.js` are **generated files**, committed so the site works
+with no build step. Regenerate them only if you change the converters.
+
+Both scripts need nothing but a standard Python 3 install.
+
+### Kanji — `data.js`
+
+```sh
+python convert_kanji.py
+```
+
+Reads `kanji.json` and `kanji-jouyou.json` from the project root and writes
+`data.js`, which defines `kanjiLists`. Entries are
+`{ kanji, on, kun, meanings }`, readings in hiragana, up to three English
+meanings. Grouping: a kanji's `jlpt_new` level becomes N5–N1; a kanji with no
+JLPT level that is in the 常用 list goes to その他; everything else goes to 超難.
+
+Current counts: N5 79 · N4 166 · N3 367 · N2 367 · N1 1232 · その他 172 ·
+超難 9958.
+
+### Vocabulary — `words.js`
+
+```sh
+python convert_words.py jlpt-csv
+```
+
+Reads `n5.csv`–`n1.csv` from the given directory (`jlpt-csv/` in this repo) and
+writes `words.js`, which defines `wordLists`. Entries are
+`{ kanji, readings, meanings }` — `readings` is a list because some words have
+alternative readings and any of them is accepted. The converter strips the
+tilde and bracket noise from the source data (`〜 (まる) ごと` → `まるごと`),
+keeps kana-only words, and keeps up to three meanings.
+
+Current counts: N5 713 · N4 663 · N3 2140 · N2 1897 · N1 2699 (8112 total).
+
+Each script prints its per-level counts when it runs.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The whole page: every screen is a `<section>` toggled with `hidden` |
+| `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
+| `script.js` | All the game logic |
+| `data.js` | Generated kanji data (`kanjiLists`) |
+| `words.js` | Generated vocabulary data (`wordLists`) |
+| `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |
+| `convert_words.py` | jlpt-csv/*.csv → words.js |
+| `kanji.json`, `kanji-jouyou.json` | Source kanji data (from kanji-data, see below) |
+| `jlpt-csv/` | Source vocabulary CSVs (from open-anki-jlpt-decks, see below) |
+| `CLAUDE.md` | Working notes on how the project is put together |
+
+`data.js` and `words.js` are loaded **before** `script.js`.
+
+## Data sources and licenses
+
+This project contains no original language data. Everything comes from the
+sources below and stays under their licenses.
+
+### Kanji readings and meanings
+
+- **KANJIDIC** — © [Electronic Dictionary Research and Development Group
+  (EDRDG)](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project), licensed
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- Used in its JSON form from
+  [**kanji-data**](https://github.com/davidluzgouveia/kanji-data) by David Luz
+  Gouveia (MIT license) — this is where `kanji.json` and `kanji-jouyou.json`
+  come from. That dataset's JLPT levels also come from Jonathan Waller's JLPT
+  resources (below).
+
+Note that KANJIDIC's CC BY-SA 4.0 is a **share-alike** license: a derivative of
+that data has to be shared under the same terms.
+
+### Vocabulary
+
+- **JLPT vocabulary lists** by Jonathan Waller,
+  [tanos.co.uk](https://www.tanos.co.uk/jlpt/), licensed CC BY.
+- Used via
+  [**open-anki-jlpt-decks**](https://github.com/jamsinclair/open-anki-jlpt-decks)
+  by Jamie Sinclair, which is where the CSVs in `jlpt-csv/` come from.
+
+These credits also appear in the footer of the site itself, as the licenses
+require.
+
+### This project's own code
+
+The HTML, CSS, JavaScript and Python written for this project carry no license
+yet. Add a `LICENSE` file if you want to let other people reuse it — note that
+it cannot override the terms of the bundled data above.

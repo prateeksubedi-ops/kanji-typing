@@ -1,0 +1,162 @@
+# 漢字タイピング (Kanji Typing)
+
+A standalone website for practicing Japanese readings by typing.
+The user sees a JLPT word or kanji and types its reading in kana.
+
+## Tech
+- Plain HTML, CSS, JavaScript. No frameworks, no build tools, no server.
+- Files: index.html, style.css, script.js, data.js + words.js (both generated),
+  convert_kanji.py, convert_words.py
+- data.js and words.js are loaded BEFORE script.js in index.html.
+- jlpt-csv/ holds the downloaded source CSVs; it is input only, never served.
+- Opens directly in the browser. Will be hosted on GitHub Pages later.
+- Both modes now run on real data; there is no sample data left in script.js.
+
+## Structure
+- One page with multiple "screens" (<section>), switched with the `hidden` attribute:
+  - #home: mode (単語/漢字), level (N1–N5, その他, 超難),
+    word count (10/20/40/80 or custom number)
+  - #game: 単語 mode
+  - #kanji-game: 漢字 mode
+  - #summary: 漢字 mode results (score + skipped kanji for review)
+- Header with ☰ menu (left), a 「3 / 20」 progress counter (centre, `hidden`
+  outside a game) and ⚙ settings (right). The two buttons are not functional yet.
+- Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
+  Jonathan Waller (tanos.co.uk, CC BY) — required by those licenses.
+
+## Done
+- Home screen UI with selectable buttons (.selected class), custom count input
+  (clears button selection; clicking a button clears the input).
+- スタート validates choices, then shuffles the level's list, slices to the count,
+  and shows the game screen.
+- 単語 mode: shows the word, user types the reading, Enter checks
+  (ignores Enter while IME is composing via event.isComposing).
+  It has the same わからない / 次へ flow and the same results screen as 漢字 mode.
+  Correct → next word; after the last word → alert and return home.
+- Sample data: 5 words per level in `wordLists` ({ kanji, reading }).
+
+## Done: 漢字 mode
+- Mode buttons (.mode-btn) select like the other buttons; スタート checks that a mode
+  was chosen and routes to #game (単語) or #kanji-game (漢字).
+- User types ANY ONE valid 音読み and ANY ONE valid 訓読み; both must be correct to
+  advance, and #kanji-result names which box was wrong (音読みと訓読みがちがいます).
+- 訓読み uses the full form with okurigana (たべる, not た).
+- `matchesReading(readings, text)` normalizes BOTH sides with normalizeKana before
+  comparing. Normalizing only the input breaks every katakana word (アパート etc.) —
+  531 of them — because the stored reading stays katakana. Input is trimmed.
+- A kanji with no 音読み or no 訓読み hides that row (onRow.hidden / kunRow.hidden) and
+  that row counts as correct.
+- On a correct answer, #all-readings shows every reading; Enter again goes to the next
+  kanji (waitingForNext flag).
+- Data comes from `data.js` (see 漢字 data below), not from sample arrays.
+- A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
+  set `display`, which beats the browser's default `[hidden] { display: none }`.
+  `.reading-row`, `.options button` and `.skipped-meaning` each have an explicit
+  `[hidden] { display: none }` rule in style.css. Add one for any new element that
+  sets `display` and gets toggled with `hidden`.
+
+## Done: テーマ (style.css)
+- All colours are CSS custom properties on `:root`; a single
+  `@media (prefers-color-scheme: dark)` block redefines the same names, so no
+  layout rule is repeated. Adding a colour means adding one variable to both.
+- Light「pop」: bg #FBEAF0, text #4B1528, muted #993556, border #ED93B1,
+  accent #D4537E on white buttons; the kanji sits on a white 22px card.
+- Dark「night」: bg #042C53, text #E6F1FB, muted #85B7EB, border #378ADD,
+  accent #EF9F27 on #0C447C buttons; the kanji is gold #FAC775 in serif, no card
+  (`--card-bg: transparent`, `--card-shadow: none`).
+- 音読み / 訓読み inputs keep their own green / purple palette in both themes so the
+  two boxes stay distinguishable. Locked (read-only) inputs keep their colour and
+  just drop to `opacity: .55`.
+- Buttons: 10px radius, 1.5px border. スタート / ホームへ are solid accent pills;
+  わからない・次へ is an outline accent pill; 自由 has a dashed border.
+- Feedback colours come from `--ok` / `--ng`; `setFeedback(el, text, kind)` sets the
+  text and an `ok` / `ng` / `skip` class. The ✓ on an already-correct reading is its
+  own `.reading-ok` span (built in `readingPart()`), so only that reading is coloured.
+- Don't put `color` on `#result` / `#kanji-result`: an id beats `.feedback.ng` and the
+  feedback colours stop working. The base colour lives on `.feedback` instead.
+- Phone width: `<meta name="viewport">` is set, `.options` wraps, inputs use
+  `width: min(…, 100%)` with `box-sizing: border-box`, and under 480px the
+  音読み / 訓読み rows stack label-above-input. Verified at 390px: no sideways scroll.
+
+## Done: スキップ (わからない)
+- #skip-btn sits under the reading rows; Esc does the same thing. Esc is caught on
+  `document` (works even when no input is focused) and ignored while the IME is
+  composing (`event.isComposing`), since Esc then just cancels the conversion.
+- Skipping shows all readings in #all-readings, locks both inputs and relabels the
+  button 次へ. `showAnswer(item, onOk, kunOk)` does this for a correct answer too, so
+  both states look the same and `waitingForNext` is set in one place.
+- If a box already held a correct reading when わからない was pressed, that reading
+  gets a ✓ in the reveal (skipKanji re-runs isReadingCorrect before revealing).
+- Inputs are locked with `readOnly`, not `disabled`: a read-only input still receives
+  keydown, so Enter keeps working to advance.
+- `correctCount` counts only self-answered items; skipped ones go into `skippedItems`.
+  Both are shared by the two modes and reset in startWordGame / startKanjiGame.
+- At the end #summary replaces the alert: 「正解 X / スキップ Y」 plus one
+  `.skipped-item` row per skipped kanji (kanji + readings) and a ホームへ button.
+  The スキップした漢字 heading is hidden when nothing was skipped.
+- `readingsText(item)` / `meaningsText(item)` build the strings; used in-game and
+  in the summary. In-game the reveal is built from `readingPart()` spans instead,
+  so a ✓'d reading can be coloured; the resulting text is identical.
+- `showSummary()` is shared by both modes; `itemReadingsText(item)` picks the right
+  shape (`item.readings` for 単語, on/kun for 漢字) and the heading says 単語 or 漢字
+  based on `selectedMode`.
+
+## Done: 英語の意味 (meanings)
+- `convert_kanji.py` now keeps `(info.get("meanings") or [])[:3]`, so entries are
+  `{ kanji, on, kun, meanings }`. Three is enough to be useful without wrapping.
+- #all-readings is now a <div> holding #reveal-readings and #reveal-meanings.
+  Meanings join with ", " in small gray text (14px, #999) under the readings, and
+  #reveal-meanings is `hidden` when the kanji has none.
+- Shown on a correct answer as well as on a skip, so the full answer is always seen
+  before moving on.
+- The summary rows show meanings too (`.skipped-meaning`, hidden when empty).
+- Coverage: every N5–N1 and その他 kanji has meanings; 2272 of the 9958 超難 do not.
+
+## Done: 単語 data (words.js)
+- `convert_words.py [csv-dir]` reads n5.csv–n1.csv from
+  github.com/jamsinclair/open-anki-jlpt-decks (src/), kept in jlpt-csv/, and writes
+  `words.js`: `const wordLists = { N5…N1 }`.
+- CSVs actually have 5 columns (expression, reading, meaning, tags, guid), not 3.
+- Per entry: `{ kanji, readings: [...], meanings: [...] }`. `readings` is an array,
+  not a single `reading`, because some words list alternatives ("いい; よい") and any
+  of them counts as correct — same shape as 漢字 mode's `on` / `kun`.
+- Cleaning: strip 〜 ～ ~ , brackets (keeping their contents), spaces and 。 from both
+  expression and reading, so "〜 (まる) ごと" → "まるごと". Note there are THREE tilde
+  characters and this data mostly uses ～ (U+FF5E), not 〜 (U+301C).
+  Alternatives split on ; ・ 、. An expression with ";" keeps its first form
+  ("足; 脚" → "足"). 々 is a real character and is kept.
+- Meanings split on ", " only (the data also uses "; ", which stays joined), max 3.
+- Kana-only words (ああ, カメラ) are included; 1195 of 8112 have kanji == reading.
+- Counts: N5 713 / N4 663 / N3 2140 / N2 1897 / N1 2699 (8112 total, ~740 KB).
+- Regenerate with `python convert_words.py jlpt-csv`.
+
+## Done: 漢字 data (data.js)
+- `convert_kanji.py` reads kanji.json (KANJIDIC via kanji-data) + kanji-jouyou.json
+  and writes `data.js`: `const kanjiLists = { N5…N1, その他, 超難 }`.
+- Grouping: `jlpt_new` → N5–N1; else in jouyou → その他; else → 超難.
+- Per entry: `{ kanji, on: [...], kun: [...], meanings: [...] }`, hiragana readings,
+  up to 3 English meanings.
+  訓読み keeps okurigana ("." removed, 接頭/接尾 forms with "-" dropped, deduped).
+  A kanji with no readings at all is skipped.
+- Counts: N5 79 / N4 166 / N3 367 / N2 367 / N1 1232 / その他 172 / 超難 9958.
+  data.js is ~1.3 MB; regenerate with `python convert_kanji.py` after editing it.
+- その他 and 超難 are 漢字-mode only: `.level-btn.kanji-only` buttons are hidden
+  (and deselected) when 単語 mode is chosen — `wordLists` has no data for them.
+
+## Planned
+- Romaji input mode: user types romaji with IME off, site converts live to kana
+  (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
+  (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.
+- Real N5–N1 *word* data for 単語 mode (kanji data is done).
+- Maybe trim 超難 (~10,000 very rare kanji) down by frequency ranking.
+- Timer, speed stats, mistake review.
+
+## Notes
+- Keep code beginner-readable: simple functions, comments explaining new concepts.
+- Two CSS traps that have each bitten more than once:
+  - an element that sets `display` ignores the `hidden` attribute unless it also has
+    its own `[hidden] { display: none }` rule;
+  - an id selector beats any class, so don't set a property on an id that a class is
+    meant to override later. For the same reason `.options button` (0,1,1) beats a
+    bare `.skip-btn` (0,1,0) — that rule has to be `.options button.skip-btn`.
+- The browser caches style.css hard; add `?v=…` when a CSS change seems to do nothing.

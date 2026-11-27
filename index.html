@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>漢字タイピング</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <button id="menu-btn">☰</button>
+        <span id="progress" hidden></span>
+        <button id="settings-btn">⚙</button>
+    </header>
+
+    <section id="home">
+        <h2>モード</h2>
+        <div class="options">
+            <button class="mode-btn">単語</button>
+            <button class="mode-btn">漢字</button>
+        </div>
+
+        <h2>レベルを選択</h2>
+        <div class="options">
+            <button class="level-btn">N1</button>
+            <button class="level-btn">N2</button>
+            <button class="level-btn">N3</button>
+            <button class="level-btn">N4</button>
+            <button class="level-btn">N5</button>
+            <button class="level-btn kanji-only">その他</button>
+            <button class="level-btn kanji-only">超難</button>
+        </div>
+
+        <h2>単語数</h2>
+        <div class="options">
+            <button class="count-btn">10</button>
+            <button class="count-btn">20</button>
+            <button class="count-btn">40</button>
+            <button class="count-btn">80</button>
+            <input id="custom-count" type="number" min="1" placeholder="自由">
+        </div>
+
+        <button id="start-btn">スタート</button>
+    </section>
+
+    <section id="game" hidden>
+        <h1>漢字タイピング</h1>
+        <p id="word">漢字</p>
+        <input id="answer" type="text" placeholder="よみにゅうりょく">
+
+        <div class="options">
+            <button id="word-skip-btn" class="skip-btn">わからない</button>
+        </div>
+
+        <p id="result"></p>
+        <div id="word-answer" class="reveal">
+            <p id="word-readings"></p>
+            <p id="word-meanings" class="reveal-meanings"></p>
+        </div>
+    </section>
+
+    <section id="kanji-game" hidden>
+        <h1>漢字の読み</h1>
+        <p id="kanji">山</p>
+
+        <div class="reading-row" id="on-row">
+            <label for="on-answer">音読み</label>
+            <input id="on-answer" type="text" placeholder="おんよみ">
+        </div>
+
+        <div class="reading-row" id="kun-row">
+            <label for="kun-answer">訓読み</label>
+            <input id="kun-answer" type="text" placeholder="くんよみ">
+        </div>
+
+        <div class="options">
+            <button id="skip-btn" class="skip-btn">わからない</button>
+        </div>
+
+        <p id="kanji-result"></p>
+        <div id="all-readings" class="reveal">
+            <p id="reveal-readings"></p>
+            <p id="reveal-meanings" class="reveal-meanings"></p>
+        </div>
+    </section>
+
+    <section id="summary" hidden>
+        <h1>結果</h1>
+        <p id="score"></p>
+
+        <h2 id="skipped-title">スキップした漢字</h2>
+        <div id="skipped-list"></div>
+
+        <button id="home-btn">ホームへ</button>
+    </section>
+    
+    <footer>
+        漢字の読みデータ:
+        <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC</a>
+        (&copy; EDRDG,
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
+        <br>
+        Vocabulary: JLPT lists by Jonathan Waller
+        (<a href="https://www.tanos.co.uk/jlpt/">tanos.co.uk</a>, CC BY)
+        <br>
+        データ提供:
+        <a href="https://github.com/davidluzgouveia/kanji-data">kanji-data</a>
+        /
+        <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">open-anki-jlpt-decks</a>
+    </footer>
+
+    <script src="data.js"></script>
+    <script src="words.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
