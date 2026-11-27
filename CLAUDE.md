@@ -6,7 +6,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
 ## Tech
 - Plain HTML, CSS, JavaScript. No frameworks, no build tools, no server.
 - Files: index.html, style.css, script.js, data.js + words.js (both generated),
-  convert_kanji.py, convert_words.py, README.md, .gitignore, .vercelignore
+  convert_kanji.py, convert_words.py, README.md, LICENSE, .gitignore, .vercelignore
 - data.js and words.js are loaded BEFORE script.js in index.html.
 - jlpt-csv/ holds the downloaded source CSVs; it is input only, never served.
 - Opens directly in the browser (index.html). Deployed on Vercel — see Deployment.
@@ -159,6 +159,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - data.js and words.js are generated but ARE committed, because the site has no
   build step — the deployment serves them as-is. Regenerate and commit them
   after changing either converter.
+- Licensing is SPLIT, and this matters when adding files: the code is MIT
+  (LICENSE, © 2026 Pratik Subedi), but data.js is CC BY-SA 4.0 (KANJIDIC
+  derivative — share-alike, so anything built from it inherits that) and
+  words.js is CC BY (Jonathan Waller's lists). MIT does not cover either.
+  README.md's「License」section is the authoritative statement; keep it accurate.
 - README.md carries the required license credits and must keep matching the
   footer in index.html. The chain is longer than it looks: kanji.json comes from
   kanji-data (MIT) but the data in it is KANJIDIC (EDRDG, CC BY-SA 4.0), and the

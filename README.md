@@ -125,8 +125,40 @@ that data has to be shared under the same terms.
 These credits also appear in the footer of the site itself, as the licenses
 require.
 
-### This project's own code
+## License
 
-The HTML, CSS, JavaScript and Python written for this project carry no license
-yet. Add a `LICENSE` file if you want to let other people reuse it — note that
-it cannot override the terms of the bundled data above.
+**The MIT license covers this project's code only. It does not cover the data
+files.** Two different licenses apply in this repository, and reusing the data
+carries obligations that MIT does not.
+
+### Code — MIT
+
+Copyright (c) 2026 Pratik Subedi. See [LICENSE](LICENSE).
+
+This covers `index.html`, `style.css`, `script.js`, `convert_kanji.py` and
+`convert_words.py` — everything written for this project.
+
+### Data — not MIT
+
+| File | Derived from | License |
+| --- | --- | --- |
+| `data.js`, `kanji.json`, `kanji-jouyou.json` | KANJIDIC (EDRDG) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| `words.js`, `jlpt-csv/*.csv` | Jonathan Waller's JLPT lists ([tanos.co.uk](https://www.tanos.co.uk/jlpt/)) | CC BY |
+
+- **`data.js` is licensed CC BY-SA 4.0**, not MIT. It is generated from
+  KANJIDIC, so it is a derivative work of a share-alike dataset. If you
+  redistribute it, or anything built from it, you must credit EDRDG and release
+  it under CC BY-SA 4.0 as well. Attribution on its own is not enough —
+  share-alike is a condition, and the MIT license cannot relax it.
+- **`words.js` is derived from Jonathan Waller's CC BY lists**, so
+  redistributing it requires crediting him. CC BY has no share-alike condition,
+  so it does not constrain what license you put on your own work around it.
+- The same applies to the source files those two are generated from:
+  `kanji.json` and `kanji-jouyou.json` (via kanji-data) and the CSVs in
+  `jlpt-csv/` (via open-anki-jlpt-decks). The kanji-data and
+  open-anki-jlpt-decks *repositories* are MIT, but that covers their packaging
+  work, not the underlying dictionary data, which stays under the licenses
+  above.
+
+In short: take the code under MIT, but keep `data.js` and `words.js` under the
+licenses of the dictionaries they come from.
