@@ -4,13 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
     <header>
-        <button id="menu-btn">☰</button>
+        <div class="header-side">
+            <button id="menu-btn">☰</button>
+        </div>
         <span id="progress" hidden></span>
-        <button id="settings-btn">⚙</button>
+        <div class="header-side header-right">
+            <button id="settings-btn">⚙</button>
+            <button id="exit-btn" aria-label="ゲームを終了" hidden>✕</button>
+        </div>
     </header>
 
     <section id="home">
@@ -118,6 +123,19 @@
         <button id="home-btn">ホームへ</button>
     </section>
     
+    <!-- ゲームを終了しますか？ の確認。ゲーム中に ✕ か Esc で出す。 -->
+    <div id="quit-dialog" hidden>
+        <div class="dialog" role="dialog" aria-modal="true"
+             aria-labelledby="quit-title">
+            <p id="quit-title" class="dialog-title">ゲームを終了しますか？</p>
+            <p class="dialog-note">ここまでの結果を表示します</p>
+            <div class="dialog-buttons">
+                <button id="quit-cancel">続ける</button>
+                <button id="quit-confirm">終了</button>
+            </div>
+        </div>
+    </div>
+
     <footer>
         漢字の読みデータ:
         <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC</a>

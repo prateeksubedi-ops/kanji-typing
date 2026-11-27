@@ -38,8 +38,16 @@ const skippedTitle = document.getElementById("skipped-title");
 const skippedList = document.getElementById("skipped-list");
 const homeBtn = document.getElementById("home-btn");
 
-// ===== ホーム画面の要素 =====
+// ===== ヘッダーの要素 =====
 const progress = document.getElementById("progress");
+const exitBtn = document.getElementById("exit-btn");
+
+// ===== 終了の確認ボックスの要素 =====
+const quitDialog = document.getElementById("quit-dialog");
+const quitCancel = document.getElementById("quit-cancel");
+const quitConfirm = document.getElementById("quit-confirm");
+
+// ===== ホーム画面の要素 =====
 
 const startBtn = document.getElementById("start-btn");
 const customCount = document.getElementById("custom-count");
@@ -73,6 +81,9 @@ let answered = [];
 let reviewIndex = null;
 // 振り返りに入る前に入力してあった文字。戻るときに書き戻す。
 let draft = null;
+
+// 終了の確認ボックスが開いているか。開いている間はゲームを止める。
+let quitOpen = false;
 
 // ===== 共通の関数 =====
 
@@ -116,6 +127,8 @@ function shuffle(list) {
 }
 
 function goHome() {
+    hideQuitDialog();
+    exitBtn.hidden = true;
     progress.hidden = true;
     game.hidden = true;
     kanjiGame.hidden = true;
@@ -248,6 +261,7 @@ function startWordGame() {
     kanjiGame.hidden = true;
     summary.hidden = true;
     game.hidden = false;
+    exitBtn.hidden = false;
     answer.focus();
 }
 
@@ -340,6 +354,7 @@ function startKanjiGame() {
     game.hidden = true;
     summary.hidden = true;
     kanjiGame.hidden = false;
+    exitBtn.hidden = false;
     focusFirstRow();
 }
 
@@ -730,6 +745,93 @@ prevBtn.addEventListener("click", goPrev);
 wordNextBtn.addEventListener("click", goNextReview);
 nextBtn.addEventListener("click", goNextReview);
 
+// ===== ゲームをやめる (✕ / Esc) =====
+
+// 今のモードの入力欄にカーソルを戻す。
+function focusInput() {
+    if (isKanjiMode()) {
+        focusFirstRow();
+    } else {
+        answer.focus();
+    }
+}
+
+// 答え終わった問題の数。answered は「解いた問題だけ」入る飛び飛びの配列なので、
+// filter(Boolean) で中身のあるものだけ数える。
+function answeredCount() {
+    return answered.filter(Boolean).length;
+}
+
+function openQuitDialog() {
+    if (!gameVisible() || quitOpen) {
+        return;
+    }
+    quitOpen = true;
+    quitDialog.hidden = false;
+    quitCancel.focus();   // 安全な方 (続ける) から始める
+}
+
+// 閉じるだけ。カーソルは動かさない (ホームに戻るときなどに使う)。
+function hideQuitDialog() {
+    quitDialog.hidden = true;
+    quitOpen = false;
+}
+
+// 続ける: 閉じて、入力欄にカーソルを戻す。
+function closeQuitDialog() {
+    hideQuitDialog();
+    focusInput();
+}
+
+// 終了: ここまでの結果を出す。1問も答えていなければ結果は出さずホームへ。
+function quitGame() {
+    hideQuitDialog();
+
+    if (answeredCount() === 0) {
+        goHome();
+    } else {
+        showSummary();
+    }
+}
+
+// ボックスが開いている間のキー。ゲームのショートカットはここで止まる。
+function handleQuitKey(event) {
+    // Esc = 続ける (安全な方)
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closeQuitDialog();
+        return;
+    }
+
+    // Tab はボックスの中の2つのボタンだけを行き来する
+    if (event.key === "Tab") {
+        event.preventDefault();
+        const other = document.activeElement === quitCancel ? quitConfirm : quitCancel;
+        other.focus();
+        return;
+    }
+
+    if (event.key === "Enter") {
+        // 終了 の上で押したときだけ、ボタン自身のクリックにまかせる
+        if (event.target === quitConfirm) {
+            return;
+        }
+        event.preventDefault();
+        closeQuitDialog();
+    }
+}
+
+exitBtn.addEventListener("click", openQuitDialog);
+quitCancel.addEventListener("click", closeQuitDialog);
+quitConfirm.addEventListener("click", quitGame);
+
+// ボックスの外 (暗いところ) を押したときも 続ける とみなす
+quitDialog.addEventListener("click", function (event) {
+    if (event.target === quitDialog) {
+        closeQuitDialog();
+    }
+});
+
 // ===== キーボードショートカット =====
 // ゲームの画面が出ているときだけ効く。ホームと結果画面では何もしない。
 // IME で変換中のキーは変換の操作なので、そのままブラウザにわたす。
@@ -739,7 +841,25 @@ function gameVisible() {
 }
 
 document.addEventListener("keydown", function (event) {
-    if (!gameVisible() || event.isComposing) {
+    // IME で変換中のキーは変換の操作。Esc も変換の取り消しなので手を出さない。
+    if (event.isComposing) {
+        return;
+    }
+
+    // 確認ボックスが開いている間は、ゲームのショートカットを全部止める。
+    if (quitOpen) {
+        handleQuitKey(event);
+        return;
+    }
+
+    if (!gameVisible()) {
+        return;
+    }
+
+    // Esc = 終了の確認を出す
+    if (event.key === "Escape") {
+        event.preventDefault();
+        openQuitDialog();
         return;
     }
 
@@ -827,6 +947,7 @@ function showSummary() {
         ? "スキップした単語"
         : "スキップした漢字";
 
+    exitBtn.hidden = true;
     progress.hidden = true;
     home.hidden = true;
     game.hidden = true;

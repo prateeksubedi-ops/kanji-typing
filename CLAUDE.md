@@ -19,9 +19,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
   - #game: 単語 mode
   - #kanji-game: 漢字 mode
   - #summary: results for BOTH modes (score + skipped items for review)
-- Header with ☰ menu (left), a 「3 / 20」 progress counter (centre, `hidden`
-  outside a game) and ⚙ settings (right); all three stay visible during a game.
-  The two buttons are not functional yet.
+- Header is three flex boxes: `.header-side` (☰) · `#progress` 「3 / 20」 ·
+  `.header-side.header-right` (⚙ then ✕). The two sides are `flex: 1`, which is
+  what keeps the counter in the true centre however many buttons a side holds.
+  The counter and ✕ are `hidden` outside a game; ☰ and ⚙ are always there and
+  are still not functional.
 - Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
 - Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
@@ -206,6 +208,33 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
 - `index.html` links `style.css?v=3` — bump that when a CSS change seems to do nothing.
+
+## Done: ゲームをやめる (✕ / Esc)
+- `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
+  `hidden` on the home and results screens and shown by startWordGame /
+  startKanjiGame; goHome and showSummary hide it again.
+- ✕ or Esc opens `#quit-dialog`, an in-page box — NOT `confirm()`, which cannot be
+  themed. Esc only reaches it when the IME is not composing: the `event.isComposing`
+  check moved to the very top of the keydown listener, before everything else.
+- The box is a full-screen overlay (`position: fixed; inset: 0; z-index: 10`) over
+  `--overlay`, so the game both dims AND stops receiving clicks — that is the whole
+  of "the game is paused". Typing is stopped by moving focus to 続ける, and the
+  shortcuts by `if (quitOpen) { handleQuitKey(event); return; }` at the top of the
+  keydown listener.
+- Enter and Esc both mean 続ける, the safe default. Enter is only allowed through to
+  the button when the target IS 終了 (then the button's own click runs), so Tab +
+  Enter is the only keyboard way out. Tab is trapped between the two buttons.
+  Clicking the dark area outside the box also means 続ける.
+- 続ける → `closeQuitDialog()` closes and calls `focusInput()` (the mode's input).
+  `hideQuitDialog()` is the version that does NOT move focus; goHome uses it.
+- 終了 → `quitGame()`. `answeredCount()` is `answered.filter(Boolean).length`
+  (`answered` is a sparse array, so filter skips the holes). 0 answered → straight
+  home, otherwise the normal `showSummary()` with the score so far. Unanswered
+  questions were never recorded, so nothing extra had to be excluded.
+- Works mid-振り返り too: the dialog opens over the review page, 続ける returns to it.
+- `.dialog-buttons button:focus` is `:focus`, not `:focus-visible`, so the ring shows
+  even when the box was opened by clicking ✕ with the mouse.
+- New colours `--overlay` / `--dialog-bg` are defined in BOTH `:root` blocks.
 
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
