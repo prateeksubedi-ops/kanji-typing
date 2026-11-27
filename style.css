@@ -87,6 +87,10 @@
 
 /* ===== ページ全体 ===== */
 
+/* ページを「縦にならぶ箱」にして、高さは画面いっぱいを最低ラインにする。
+   こうしておくと footer の margin-top: auto が余った高さを全部すい取って、
+   フッターがゲームのすぐ下ではなく、ページの一番下に行く。
+   padding を高さに含めたいので box-sizing: border-box。 */
 body {
     font-family: sans-serif;
     text-align: center;
@@ -94,6 +98,10 @@ body {
     color: var(--text);
     margin: 0;
     padding: 80px 16px 0;   /* 上はヘッダーのぶん、左右はスマホ用のすきま */
+    box-sizing: border-box;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
 }
 
 h1,
@@ -191,21 +199,27 @@ header button {
     display: none;
 }
 
+/* 3等分のグリッド。flex + wrap ではなく grid にしたのは
+   (1) 3つのボタンが必ず同じ幅になる (1fr ずつ)
+   (2) わからない を隠しても 前へ / 次へ が動かない
+   (3) 入力欄より広がらない (width で止める)
+   の3つのため。入力欄 (#answer) と同じ 300px に合わせている。 */
 .nav-row {
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    flex-wrap: wrap;        /* せまい画面では折り返す */
-    gap: 12px;
-    margin: 0 0 40px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    align-items: start;
+    gap: 8px;
+    width: min(300px, 100%);
+    margin: 24px auto 0;    /* 入力欄とのすきま 24px */
 }
 
-/* ひとマス = ボタンと、その下のショートカットの案内 */
+/* ひとマス = ボタンと、その下のショートカットの案内。
+   この2つで1組なので、間は 6px だけ空けて「ボタンの説明」に見せる。 */
 .nav-cell {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
 }
 
 /* 3つのボタンは全部「ふちだけのピル」。 */
@@ -214,16 +228,27 @@ header button {
     border-radius: 999px;
     background-color: transparent;
     color: var(--accent);
-    padding: 10px 24px;
-    font-size: 18px;
+    padding: 10px 4px;
+    font-size: 15px;
     font-family: inherit;
     cursor: pointer;
+    width: 100%;            /* マス (1fr) の幅いっぱい = 3つ同じ幅 */
+    box-sizing: border-box;
+    white-space: nowrap;
 }
 
 /* 押せないとき (1問目の 前へ、今の問題の 次へ) */
 .pill-btn:disabled {
     opacity: 0.35;
     cursor: default;
+}
+
+/* 漢字モードの行は「ラベル(80px) + すきま(16px) + 入力欄」。
+   行全体が中央ぞろえなので、入力欄の中心はページの中心より
+   (80 + 16) / 2 = 48px だけ右にある。ボタンの行も同じだけ右にずらすと、
+   入力欄の真下にそろう。スマホ幅ではラベルが上に乗るので 0 に戻す。 */
+#kanji-game .nav-row {
+    transform: translateX(48px);
 }
 
 /* ボタンの下の小さなショートカット案内 */
@@ -331,7 +356,7 @@ header button {
 .reading-row input {
     font-size: 22px;
     padding: 10px;
-    width: min(240px, 100%);
+    width: min(300px, 100%);   /* .nav-row と同じ幅 */
     box-sizing: border-box;
 }
 
@@ -459,9 +484,11 @@ header button {
 
 /* ===== フッター ===== */
 
+/* margin-top: auto = 余った高さを全部ここで使う → ページの一番下に行く。
+   中身が多くて余りが無いときのために、上の padding で 48px は必ず空ける。 */
 footer {
-    margin-top: 60px;
-    padding: 20px;
+    margin-top: auto;
+    padding: 48px 20px 20px;
     font-size: 13px;
     color: var(--muted);
     opacity: 0.8;
@@ -497,14 +524,11 @@ footer a {
         padding: 10px 16px;
     }
 
-    /* 3つのボタンを1行に収めたいので、せまい画面では小さくする */
-    .nav-row {
-        gap: 8px;
-    }
-
+    /* 3つのボタンを1行に収めたいので、せまい画面では少し小さくする。
+       幅は共通の grid にまかせるので、ここでは文字と上下の余白だけ。 */
     .pill-btn {
-        font-size: 16px;
-        padding: 9px 14px;
+        font-size: 14px;
+        padding: 9px 2px;
     }
 
     /* 音読み / 訓読み は「ラベルの上に入力欄」の縦ならびにする */
@@ -518,8 +542,9 @@ footer a {
         text-align: center;
     }
 
-    .reading-row input {
-        width: min(300px, 100%);
+    /* ラベルが入力欄の上に来るので、ずらす必要がなくなる */
+    #kanji-game .nav-row {
+        transform: none;
     }
 
     #start-btn,

@@ -184,6 +184,29 @@ The user sees a JLPT word or kanji and types its reading in kana.
   and `blurActiveButton()` runs after each review step so Enter keeps meaning 次へ
   rather than re-firing the button you just clicked.
 
+## Done: ゲーム画面のレイアウト
+- `body` is a flex column with `min-height: 100vh` and `box-sizing: border-box`
+  (the padding has to count toward the height). That is what lets
+  `footer { margin-top: auto }` push the footer to the BOTTOM of the page instead
+  of leaving it right under the game. The footer also keeps `padding: 48px 20px 20px`
+  so it never touches the shortcut hints when the content is tall.
+- `.nav-row` is a 3-column grid (`repeat(3, 1fr)`), `width: min(300px, 100%)`,
+  `margin: 24px auto 0`. Grid, not flex+wrap, for three reasons: the buttons are
+  always the same width, hiding the わからない cell during 振り返り leaves 前へ / 次へ
+  where they were, and the row can never grow wider than the input.
+  `.pill-btn` is `width: 100%`, 15px (14px on phones), `white-space: nowrap`.
+- 24px is the gap between the input(s) and the button row. In 漢字 mode it comes out
+  of margin collapsing (`.reading-row` 16px bottom vs `.nav-row` 24px top → 24px).
+- `.nav-cell` gap is 6px so each button and its hint read as one group.
+- 音読み / 訓読み inputs are `min(300px, 100%)`, the same as `#answer`, so the button
+  row matches the input exactly in both modes.
+- The 漢字 row is `ラベル(80px) + gap(16px) + 入力欄`, so the input's centre is 48px
+  right of the page centre. `#kanji-game .nav-row` gets `transform: translateX(48px)`
+  to sit directly under it, reset to `none` under 480px where the label stacks above.
+- Both game screens lost their `<h1>` so the kanji/word is the focus; the header
+  (☰ / 「3 / 20」 / ⚙) stays visible throughout.
+- `index.html` links `style.css?v=3` — bump that when a CSS change seems to do nothing.
+
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
