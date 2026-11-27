@@ -7,9 +7,13 @@ const kanjiGame = document.getElementById("kanji-game");
 const word = document.getElementById("word");
 const answer = document.getElementById("answer");
 const result = document.getElementById("result");
-const wordSkipBtn = document.getElementById("word-skip-btn");
 const wordReadings = document.getElementById("word-readings");
 const wordMeanings = document.getElementById("word-meanings");
+const wordSkipBtn = document.getElementById("word-skip-btn");
+const wordSkipCell = document.getElementById("word-skip-cell");
+const wordPrevBtn = document.getElementById("word-prev-btn");
+const wordNextBtn = document.getElementById("word-next-btn");
+const wordReviewTag = document.getElementById("word-review-tag");
 
 // ===== 漢字モードの要素 =====
 const kanjiEl = document.getElementById("kanji");
@@ -22,6 +26,10 @@ const allReadings = document.getElementById("all-readings");
 const revealReadings = document.getElementById("reveal-readings");
 const revealMeanings = document.getElementById("reveal-meanings");
 const skipBtn = document.getElementById("skip-btn");
+const skipCell = document.getElementById("skip-cell");
+const prevBtn = document.getElementById("prev-btn");
+const nextBtn = document.getElementById("next-btn");
+const reviewTag = document.getElementById("review-tag");
 
 // ===== 結果画面の要素 =====
 const summary = document.getElementById("summary");
@@ -53,9 +61,18 @@ let selectedCount = null;
 let gameWords = [];   // 単語モードの出題リスト
 let gameKanji = [];   // 漢字モードの出題リスト
 let index = 0;
-let waitingForNext = false;  // 漢字モード: 答えを見せている間 true
+let waitingForNext = false;  // 答えを見せている間 true
 let correctCount = 0;        // 自力で正解した数 (両モード共通)
 let skippedItems = [];       // わからないを押した単語/漢字 (両モード共通)
+
+// ===== 振り返り (前へ / 次へ) の状態 =====
+// answered[i] = 第 i 問を解いたときの記録。前へ で見返すのに使う。
+// window.history と名前がぶつかるので history とは呼ばない。
+let answered = [];
+// 振り返りで見ている問題の番号。null なら「今の問題」を解いている。
+let reviewIndex = null;
+// 振り返りに入る前に入力してあった文字。戻るときに書き戻す。
+let draft = null;
 
 // ===== 共通の関数 =====
 
@@ -104,6 +121,33 @@ function goHome() {
     kanjiGame.hidden = true;
     summary.hidden = true;
     home.hidden = false;
+}
+
+// 今どちらのモードか。振り返りの処理は両モードで同じ形にしたいので、
+// この関数と下の 2つで「今のモードの物」を取り出す。
+function isKanjiMode() {
+    return selectedMode === "漢字";
+}
+
+function currentList() {
+    return isKanjiMode() ? gameKanji : gameWords;
+}
+
+// 今のモードの 前へ / 次へ / わからないのマス / 振り返りのふだ
+function navParts() {
+    if (isKanjiMode()) {
+        return { prev: prevBtn, next: nextBtn, skipCell: skipCell, tag: reviewTag };
+    }
+    return {
+        prev: wordPrevBtn,
+        next: wordNextBtn,
+        skipCell: wordSkipCell,
+        tag: wordReviewTag
+    };
+}
+
+function inReview() {
+    return reviewIndex !== null;
 }
 
 // ===== ホーム画面のボタン =====
@@ -182,14 +226,22 @@ startBtn.addEventListener("click", function () {
     }
 });
 
-// ===== 単語モード =====
-
-function startWordGame() {
-    gameWords = shuffle(wordLists[selectedLevel]).slice(0, selectedCount);
+// 新しいゲームを始めるときに、点数も振り返りも全部まっさらにする。
+function resetGameState() {
     index = 0;
     correctCount = 0;
     skippedItems = [];
     waitingForNext = false;
+    answered = [];
+    reviewIndex = null;
+    draft = null;
+}
+
+// ===== 単語モード =====
+
+function startWordGame() {
+    gameWords = shuffle(wordLists[selectedLevel]).slice(0, selectedCount);
+    resetGameState();
     showWord();
 
     home.hidden = true;
@@ -210,20 +262,44 @@ function showWord() {
     answer.readOnly = false;
     wordSkipBtn.textContent = "わからない";
 
+    // 振り返りの見た目を解除する
+    wordReviewTag.hidden = true;
+    wordSkipCell.hidden = false;
+
     setProgress(index + 1, gameWords.length);
+    updateNavButtons();
 }
 
-// 単語モードで答えを見せる。正解のときもスキップのときも同じ見た目。
-function showWordAnswer(item, ok) {
+// 読みと意味を出す部分だけ。振り返りからも使う。
+function fillWordReveal(item, ok) {
     wordReadings.textContent = "";
     wordReadings.append(readingPart(item.readings.join("、"), ok));
 
     wordMeanings.textContent = meaningsText(item);
     wordMeanings.hidden = item.meanings.length === 0;
+}
+
+// 単語モードで答えを見せる。正解のときもスキップのときも同じ見た目。
+function showWordAnswer(item, ok) {
+    fillWordReveal(item, ok);
 
     answer.readOnly = true;
     wordSkipBtn.textContent = "次へ";
     waitingForNext = true;
+}
+
+function checkWord() {
+    const item = gameWords[index];
+
+    // 読みがいくつかある単語は、どれか一つ合っていれば正解
+    if (matchesReading(item.readings, answer.value)) {
+        correctCount = correctCount + 1;
+        record(item, "ok", { answer: answer.value }, { ok: true });
+        setFeedback(result, "正解 !  (Enterで次へ)", "ok");
+        showWordAnswer(item, true);
+    } else {
+        setFeedback(result, "ちがいます", "ng");
+    }
 }
 
 // 単語モードの「わからない」
@@ -232,6 +308,7 @@ function skipWord() {
     const ok = matchesReading(item.readings, answer.value);
 
     skippedItems.push(item);
+    record(item, "skip", { answer: answer.value }, { ok: ok });
     setFeedback(result, "スキップ  (Enterで次へ)", "skip");
     showWordAnswer(item, ok);
 }
@@ -248,37 +325,6 @@ function nextWord() {
     }
 }
 
-answer.addEventListener("keydown", function (event) {
-    if (event.key !== "Enter" || event.isComposing) {
-        return;
-    }
-
-    if (waitingForNext) {
-        nextWord();
-        return;
-    }
-
-    const item = gameWords[index];
-
-    // 読みがいくつかある単語は、どれか一つ合っていれば正解
-    if (matchesReading(item.readings, answer.value)) {
-        correctCount = correctCount + 1;
-        setFeedback(result, "正解 !  (Enterで次へ)", "ok");
-        showWordAnswer(item, true);
-    } else {
-        setFeedback(result, "ちがいます", "ng");
-    }
-});
-
-// ボタンは、答えを見せる前は「わからない」、見せた後は「次へ」
-wordSkipBtn.addEventListener("click", function () {
-    if (waitingForNext) {
-        nextWord();
-    } else {
-        skipWord();
-    }
-});
-
 function finishWordGame() {
     showSummary();
 }
@@ -287,10 +333,7 @@ function finishWordGame() {
 
 function startKanjiGame() {
     gameKanji = shuffle(kanjiLists[selectedLevel]).slice(0, selectedCount);
-    index = 0;
-    correctCount = 0;
-    skippedItems = [];
-    waitingForNext = false;
+    resetGameState();
     showKanji();
 
     home.hidden = true;
@@ -319,6 +362,12 @@ function showKanji() {
     // 次の問題なので、入力のロックを外してボタンの文字も戻す
     setInputsLocked(false);
     skipBtn.textContent = "わからない";
+
+    // 振り返りの見た目を解除する
+    reviewTag.hidden = true;
+    skipCell.hidden = false;
+
+    updateNavButtons();
 }
 
 // 答えを見せている間は入力できないようにする。
@@ -362,6 +411,8 @@ function checkKanji() {
 
     if (onOk && kunOk) {
         correctCount = correctCount + 1;
+        record(item, "ok", { on: onAnswer.value, kun: kunAnswer.value },
+               { onOk: true, kunOk: true });
         setFeedback(kanjiResult, "正解 !  (Enterで次へ)", "ok");
         showAnswer(item, true, true);
         return;
@@ -405,9 +456,9 @@ function meaningsText(item) {
     return item.meanings.join(", ");
 }
 
-// 答えを見せる状態にする。正解のときも スキップのときも同じ見た目にする。
+// 読みと意味を出す部分だけ。振り返りからも使う。
 // onOk / kunOk が true の箱には ✓ を付けて、合っていたことを伝える。
-function showAnswer(item, onOk, kunOk) {
+function fillKanjiReveal(item, onOk, kunOk) {
     // 合っていた箱だけ色を変えたいので、文字列ではなく span で組み立てる
     revealReadings.textContent = "";
     if (item.on.length > 0) {
@@ -423,6 +474,11 @@ function showAnswer(item, onOk, kunOk) {
     // 意味が無い漢字もあるので、その時は行ごと隠す
     revealMeanings.textContent = meaningsText(item);
     revealMeanings.hidden = item.meanings.length === 0;
+}
+
+// 答えを見せる状態にする。正解のときも スキップのときも同じ見た目にする。
+function showAnswer(item, onOk, kunOk) {
+    fillKanjiReveal(item, onOk, kunOk);
 
     setInputsLocked(true);
     skipBtn.textContent = "次へ";
@@ -437,6 +493,8 @@ function skipKanji() {
     const kunOk = isReadingCorrect(item.kun, kunAnswer) && item.kun.length > 0;
 
     skippedItems.push(item);
+    record(item, "skip", { on: onAnswer.value, kun: kunAnswer.value },
+           { onOk: onOk, kunOk: kunOk });
     setFeedback(kanjiResult, "スキップ  (Enterで次へ)", "skip");
     showAnswer(item, onOk, kunOk);
 }
@@ -453,52 +511,278 @@ function nextKanji() {
     }
 }
 
-// 音読みと訓読みの両方の箱で、同じ Enter の処理をする
-function handleKanjiKeydown(event) {
-    if (event.key !== "Enter" || event.isComposing) {
-        return;
-    }
-
-    if (waitingForNext) {
-        nextKanji();
-    } else {
-        checkKanji();
-    }
-}
-
-onAnswer.addEventListener("keydown", handleKanjiKeydown);
-kunAnswer.addEventListener("keydown", handleKanjiKeydown);
-
-// ボタンは、答えを見せる前は「わからない」、見せた後は「次へ」として働く。
-skipBtn.addEventListener("click", function () {
-    if (waitingForNext) {
-        nextKanji();
-    } else {
-        skipKanji();
-    }
-});
-
-// Esc でもスキップできる。入力の箱の外を押していても効くように、
-// キーは画面 (document) 全体で受け取る。
-// IME で変換中の Esc は変換の取り消しなので、そのときは何もしない。
-document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape" || event.isComposing) {
-        return;
-    }
-    if (waitingForNext) {
-        return;
-    }
-
-    if (!kanjiGame.hidden) {
-        skipKanji();
-    } else if (!game.hidden) {
-        skipWord();
-    }
-});
-
 function finishKanjiGame() {
     showSummary();
 }
+
+// ===== 振り返り (前へ / 次へ) =====
+
+// 答えを見せた時点で、その問題の結果を覚えておく。
+// marks は 単語モードなら { ok }、漢字モードなら { onOk, kunOk }。
+function record(item, outcome, typed, marks) {
+    answered[index] = {
+        item: item,
+        outcome: outcome,   // "ok" (自力で正解) か "skip"
+        typed: typed,
+        ok: marks.ok,
+        onOk: marks.onOk,
+        kunOk: marks.kunOk
+    };
+}
+
+// 振り返り中に出す短いメッセージ
+function reviewMessage(rec) {
+    return rec.outcome === "ok" ? "✓ 正解" : "✕ スキップ";
+}
+
+// 解いた直後に出していたメッセージ (今の問題に戻るときに使う)
+function liveMessage(rec) {
+    return rec.outcome === "ok" ? "正解 !  (Enterで次へ)" : "スキップ  (Enterで次へ)";
+}
+
+function messageKind(rec) {
+    return rec.outcome === "ok" ? "ok" : "skip";
+}
+
+// 今の問題に入力してあった文字を覚える / 書き戻す。
+function saveDraft() {
+    if (isKanjiMode()) {
+        draft = { on: onAnswer.value, kun: kunAnswer.value };
+    } else {
+        draft = { answer: answer.value };
+    }
+}
+
+function restoreDraft() {
+    if (draft === null) {
+        return;
+    }
+    if (isKanjiMode()) {
+        onAnswer.value = draft.on;
+        kunAnswer.value = draft.kun;
+    } else {
+        answer.value = draft.answer;
+    }
+    draft = null;
+}
+
+// 前へ / 次へ の押せる・押せないを決める。
+// 前へ: 1問目では押せない。次へ: 今の問題では押せない (先が無いので)。
+function updateNavButtons() {
+    const nav = navParts();
+    const prevTarget = inReview() ? reviewIndex - 1 : index - 1;
+
+    nav.prev.disabled = prevTarget < 0 || !answered[prevTarget];
+    nav.next.disabled = !inReview();
+}
+
+// 振り返り中は Enter を「次へ」にしたいので、ボタンからフォーカスを外す。
+function blurActiveButton() {
+    const el = document.activeElement;
+    if (el && el.tagName === "BUTTON") {
+        el.blur();
+    }
+}
+
+// 第 i 問を読み取り専用で見せる。点数やスキップ数には何もしない。
+function showReview(i) {
+    reviewIndex = i;
+    const rec = answered[i];
+    const nav = navParts();
+
+    if (isKanjiMode()) {
+        showKanjiReview(rec);
+    } else {
+        showWordReview(rec);
+    }
+
+    // 振り返り中は わからない を隠して、ふだを出す
+    nav.skipCell.hidden = true;
+    nav.tag.hidden = false;
+
+    setProgress(i + 1, currentList().length);
+    updateNavButtons();
+    blurActiveButton();
+}
+
+function showWordReview(rec) {
+    word.textContent = rec.item.kanji;
+
+    // 読みを入れたうえでロックする
+    answer.value = rec.item.readings[0];
+    answer.readOnly = true;
+
+    setFeedback(result, reviewMessage(rec), messageKind(rec));
+    fillWordReveal(rec.item, rec.ok);
+}
+
+function showKanjiReview(rec) {
+    const item = rec.item;
+
+    kanjiEl.textContent = item.kanji;
+
+    // 読みが無い方の行は隠す
+    onRow.hidden = item.on.length === 0;
+    kunRow.hidden = item.kun.length === 0;
+
+    // 読みを入れたうえでロックする
+    onAnswer.value = item.on.length > 0 ? item.on[0] : "";
+    kunAnswer.value = item.kun.length > 0 ? item.kun[0] : "";
+    setInputsLocked(true);
+
+    setFeedback(kanjiResult, reviewMessage(rec), messageKind(rec));
+    fillKanjiReveal(item, rec.onOk, rec.kunOk);
+}
+
+// 前へ: ひとつ前の「答え終わった問題」へ。
+function goPrev() {
+    const target = inReview() ? reviewIndex - 1 : index - 1;
+
+    if (target < 0 || !answered[target]) {
+        return;
+    }
+    if (!inReview()) {
+        saveDraft();   // 今の問題の入力を覚えておく
+    }
+    showReview(target);
+}
+
+// 次へ: 振り返りをひとつ先へ。今の問題まで来たら入力に戻る。
+function goNextReview() {
+    if (!inReview()) {
+        return;
+    }
+    if (reviewIndex + 1 >= index) {
+        exitReview();
+    } else {
+        showReview(reviewIndex + 1);
+    }
+}
+
+// 振り返りをやめて今の問題に戻る。入力してあった文字はそのまま書き戻す。
+// 答えを見せている途中だった場合は、その状態も作り直す。
+function exitReview() {
+    reviewIndex = null;
+    const rec = answered[index];
+
+    if (isKanjiMode()) {
+        showKanji();
+        restoreDraft();
+        if (waitingForNext && rec) {
+            setFeedback(kanjiResult, liveMessage(rec), messageKind(rec));
+            showAnswer(rec.item, rec.onOk, rec.kunOk);
+        }
+        focusFirstRow();
+    } else {
+        showWord();
+        restoreDraft();
+        if (waitingForNext && rec) {
+            setFeedback(result, liveMessage(rec), messageKind(rec));
+            showWordAnswer(rec.item, rec.ok);
+        }
+        answer.focus();
+    }
+
+    updateNavButtons();
+}
+
+// ===== ボタン =====
+
+// 真ん中のボタンは、答えを見せる前は「わからない」、見せた後は「次へ」。
+function doSkip() {
+    if (isKanjiMode()) {
+        skipKanji();
+    } else {
+        skipWord();
+    }
+}
+
+function goNextQuestion() {
+    if (isKanjiMode()) {
+        nextKanji();
+    } else {
+        nextWord();
+    }
+}
+
+function checkCurrent() {
+    if (isKanjiMode()) {
+        checkKanji();
+    } else {
+        checkWord();
+    }
+}
+
+function onSkipButtonClick() {
+    if (waitingForNext) {
+        goNextQuestion();
+    } else {
+        doSkip();
+    }
+}
+
+wordSkipBtn.addEventListener("click", onSkipButtonClick);
+skipBtn.addEventListener("click", onSkipButtonClick);
+
+wordPrevBtn.addEventListener("click", goPrev);
+prevBtn.addEventListener("click", goPrev);
+
+wordNextBtn.addEventListener("click", goNextReview);
+nextBtn.addEventListener("click", goNextReview);
+
+// ===== キーボードショートカット =====
+// ゲームの画面が出ているときだけ効く。ホームと結果画面では何もしない。
+// IME で変換中のキーは変換の操作なので、そのままブラウザにわたす。
+
+function gameVisible() {
+    return !game.hidden || !kanjiGame.hidden;
+}
+
+document.addEventListener("keydown", function (event) {
+    if (!gameVisible() || event.isComposing) {
+        return;
+    }
+
+    // Windows は Ctrl、Mac は Cmd (metaKey)
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+
+    // Ctrl+J / Cmd+J = わからない。
+    // preventDefault でブラウザのダウンロード画面を開かせない。
+    if (mod && key === "j") {
+        event.preventDefault();
+        if (!inReview() && !waitingForNext) {
+            doSkip();
+        }
+        return;
+    }
+
+    // Ctrl+F / Cmd+F = 前へ。
+    // preventDefault でブラウザの検索窓を開かせない。
+    if (mod && key === "f") {
+        event.preventDefault();
+        goPrev();
+        return;
+    }
+
+    // Enter: 振り返り中は 次へ、答えを見せた後は次の問題、ふだんは答え合わせ。
+    if (event.key === "Enter" && !mod) {
+        // ボタンの上で押したときは、ボタン自身のクリックにまかせる
+        if (event.target.tagName === "BUTTON") {
+            return;
+        }
+
+        if (inReview()) {
+            goNextReview();
+        } else if (waitingForNext) {
+            goNextQuestion();
+        } else {
+            checkCurrent();
+        }
+    }
+});
+
+// ===== 結果画面 =====
 
 // 結果画面の「読み」。単語モードと漢字モードで形がちがう。
 function itemReadingsText(item) {

@@ -45,11 +45,24 @@
 
     <section id="game" hidden>
         <h1>漢字タイピング</h1>
+        <p id="word-review-tag" class="review-tag" hidden>振り返り中</p>
         <p id="word">漢字</p>
         <input id="answer" type="text" placeholder="よみにゅうりょく">
 
-        <div class="options">
-            <button id="word-skip-btn" class="skip-btn">わからない</button>
+        <!-- 前へ / わからない / 次へ。ボタンの下にショートカットの案内を出す。 -->
+        <div class="nav-row">
+            <div class="nav-cell">
+                <button id="word-prev-btn" class="pill-btn">前へ</button>
+                <span class="hint">Ctrl+F</span>
+            </div>
+            <div class="nav-cell" id="word-skip-cell">
+                <button id="word-skip-btn" class="pill-btn">わからない</button>
+                <span class="hint">Ctrl+J</span>
+            </div>
+            <div class="nav-cell">
+                <button id="word-next-btn" class="pill-btn">次へ</button>
+                <span class="hint">Enter</span>
+            </div>
         </div>
 
         <p id="result"></p>
@@ -61,6 +74,7 @@
 
     <section id="kanji-game" hidden>
         <h1>漢字の読み</h1>
+        <p id="review-tag" class="review-tag" hidden>振り返り中</p>
         <p id="kanji">山</p>
 
         <div class="reading-row" id="on-row">
@@ -73,8 +87,20 @@
             <input id="kun-answer" type="text" placeholder="くんよみ">
         </div>
 
-        <div class="options">
-            <button id="skip-btn" class="skip-btn">わからない</button>
+        <!-- 前へ / わからない / 次へ。ボタンの下にショートカットの案内を出す。 -->
+        <div class="nav-row">
+            <div class="nav-cell">
+                <button id="prev-btn" class="pill-btn">前へ</button>
+                <span class="hint">Ctrl+F</span>
+            </div>
+            <div class="nav-cell" id="skip-cell">
+                <button id="skip-btn" class="pill-btn">わからない</button>
+                <span class="hint">Ctrl+J</span>
+            </div>
+            <div class="nav-cell">
+                <button id="next-btn" class="pill-btn">次へ</button>
+                <span class="hint">Enter</span>
+            </div>
         </div>
 
         <p id="kanji-result"></p>

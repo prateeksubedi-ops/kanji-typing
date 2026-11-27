@@ -20,7 +20,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
   - #kanji-game: 漢字 mode
   - #summary: results for BOTH modes (score + skipped items for review)
 - Header with ☰ menu (left), a 「3 / 20」 progress counter (centre, `hidden`
-  outside a game) and ⚙ settings (right). The two buttons are not functional yet.
+  outside a game) and ⚙ settings (right); all three stay visible during a game.
+  The two buttons are not functional yet.
+- Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
+  input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
 - Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
   Jonathan Waller (tanos.co.uk, CC BY) — required by those licenses.
 
@@ -51,9 +54,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Data comes from `data.js` (see 漢字 data below), not from sample arrays.
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
-  `.reading-row`, `.options button` and `.skipped-meaning` each have an explicit
-  `[hidden] { display: none }` rule in style.css. Add one for any new element that
-  sets `display` and gets toggled with `hidden`.
+  `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell` and
+  `.review-tag` each have an explicit `[hidden] { display: none }` rule in
+  style.css. Add one for any new element that sets `display` and gets toggled
+  with `hidden`.
 
 ## Done: テーマ (style.css)
 - All colours are CSS custom properties on `:root`; a single
@@ -79,9 +83,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
   音読み / 訓読み rows stack label-above-input. Verified at 390px: no sideways scroll.
 
 ## Done: スキップ (わからない)
-- #skip-btn sits under the reading rows; Esc does the same thing. Esc is caught on
-  `document` (works even when no input is focused) and ignored while the IME is
-  composing (`event.isComposing`), since Esc then just cancels the conversion.
+- #skip-btn sits in the middle of the 前へ / わからない / 次へ row; Ctrl+J (Cmd+J)
+  does the same thing. Esc used to do this and no longer does — it was removed
+  because Esc is how you cancel an IME conversion.
 - Skipping shows all readings in #all-readings, locks both inputs and relabels the
   button 次へ. `showAnswer(item, onOk, kunOk)` does this for a correct answer too, so
   both states look the same and `waitingForNext` is set in one place.
@@ -143,6 +147,43 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - その他 and 超難 are 漢字-mode only: `.level-btn.kanji-only` buttons are hidden
   (and deselected) when 単語 mode is chosen — `wordLists` has no data for them.
 
+## Done: 振り返り (前へ / 次へ)
+- Both modes have a three-button row: 前へ / わからない / 次へ, each in a `.nav-cell`
+  with a small shortcut hint underneath (Ctrl+F / Ctrl+J / Enter). All three are
+  outline accent pills (`.pill-btn`).
+- `answered[i]` records each finished question the moment its answer is revealed:
+  `{ item, outcome: "ok" | "skip", typed, ok, onOk, kunOk }`. Recording at reveal
+  time (not when advancing) is what lets the CURRENT question be restored if you
+  walk back and return to it mid-reveal.
+- `reviewIndex` is the question being looked at, or `null` when playing normally.
+  `inReview()` is the test used everywhere.
+- A review page is READ-ONLY: it fills the inputs with the correct reading(s),
+  locks them, shows 「✓ 正解」 or 「✕ スキップ」, the readings and the meanings, hides
+  the わからない cell, shows the 振り返り中 tag and sets the counter to that
+  question's number. It never touches `correctCount` or `skippedItems`.
+- 前へ is disabled on question 1; 次へ is disabled unless you are in review.
+  NOTE: that means on the current question, after a reveal, the MIDDLE button reads
+  次へ while the right-hand 次へ is greyed out. Two buttons, same label. It follows
+  the spec but is worth revisiting.
+- `draft` holds what you had typed before stepping back, and `exitReview()` writes
+  it back. Order matters there: showWord/showKanji resets the screen FIRST, then
+  the draft goes back in, then the reveal is rebuilt if `waitingForNext` was set.
+- Starting a game clears everything through `resetGameState()`.
+
+## Done: キーボードショートカット
+- One `keydown` listener on `document` handles all of it. It returns immediately
+  unless a game screen is visible, so Home and the results screen are untouched.
+- `event.isComposing` is checked once at the top: while the IME is composing every
+  key is left alone.
+- Ctrl+J / Cmd+J = わからない. Ctrl+F / Cmd+F = 前へ. Both call `preventDefault()`,
+  which does stop Chrome's and Edge's downloads/find — verified in both.
+  `event.ctrlKey || event.metaKey` covers Windows and Mac.
+- Enter: in review → 次へ; after a reveal → next question; otherwise → check answer.
+  The per-input Enter listeners were removed so there is ONE place that decides.
+  Enter is ignored when the target is a BUTTON (the button's own click handles it),
+  and `blurActiveButton()` runs after each review step so Enter keeps meaning 次へ
+  rather than re-firing the button you just clicked.
+
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
@@ -184,6 +225,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
   - an element that sets `display` ignores the `hidden` attribute unless it also has
     its own `[hidden] { display: none }` rule;
   - an id selector beats any class, so don't set a property on an id that a class is
-    meant to override later. For the same reason `.options button` (0,1,1) beats a
-    bare `.skip-btn` (0,1,0) — that rule has to be `.options button.skip-btn`.
+    meant to override later. A descendant rule like `.options button` (0,1,1) also
+    beats a bare class (0,1,0), which is why the three pill buttons live in
+    `.nav-row` / `.nav-cell` rather than inside `.options`: there they can just be
+    `.pill-btn` with nothing to fight.
+- An inline-block element followed by an input can share a line box. `#word` and
+  `#kanji` are therefore `display: block` with `width: fit-content` and auto side
+  margins — as inline-block, the word sat *beside* its input at desktop width.
 - The browser caches style.css hard; add `?v=…` when a CSS change seems to do nothing.
