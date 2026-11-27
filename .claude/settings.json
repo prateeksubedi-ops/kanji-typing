@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./data.js)",
+      "Read(./words.js)",
+      "Read(./kanji.json)",
+      "Read(./kanji-jouyou.json)",
+      "Read(./jlpt-csv/**)"
+    ]
+  }
+}

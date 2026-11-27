@@ -219,6 +219,21 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Maybe trim 超難 (~10,000 very rare kanji) down by frequency ranking.
 - Timer, speed stats, mistake review.
 
+## Large files
+- NEVER read these in full — they are generated or downloaded source data, and
+  reading one burns the whole context window:
+  `data.js` (~1.3 MB), `words.js` (~740 KB), `kanji.json`, `kanji-jouyou.json`,
+  and anything in `jlpt-csv/`.
+- `.claude/settings.json` denies `Read` on all of them, so the Read tool will
+  refuse. That is on purpose; don't work around it.
+- To check them, use small commands instead:
+  - first characters: `python -c "print(open('data.js',encoding='utf-8').read(300))"`
+  - count entries: `python -c "import json,re;print(len(re.findall(r'\"kanji\":', open('data.js',encoding='utf-8').read())))"`
+  - look one entry up: `grep -o '{"kanji":"食"[^}]*}' data.js`
+  - CSV shape: `head -3 jlpt-csv/n5.csv`
+- The converters (`convert_kanji.py`, `convert_words.py`) are the readable
+  description of what is in these files — read those instead.
+
 ## Notes
 - Keep code beginner-readable: simple functions, comments explaining new concepts.
 - Two CSS traps that have each bitten more than once:
