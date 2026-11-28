@@ -1,7 +1,11 @@
 # 対戦 (Multiplayer) — spec
 
-The plan for playing 漢字タイピング against other people. **Nothing here is built
-yet** — this file is the spec only, and no code for it exists in the repo.
+The plan for playing 漢字タイピング against other people. This file is the spec;
+it describes the whole feature, including the parts that are not built.
+
+**Built so far**: the room / lobby / presence side (step 1) and **レース** (step 2).
+**Not built**: 早押し and タイムアタック — picking either one is refused on the
+host's settings screen. See CLAUDE.md for what the code actually does.
 
 ## Tech
 - Supabase **Realtime only**: Broadcast (messages) + Presence (who is online).

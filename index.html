@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
     <header>
@@ -154,8 +154,8 @@
         <h2>ゲームの種類</h2>
         <div class="options" id="vs-type">
             <button data-value="レース">レース</button>
-            <button data-value="早押し">早押し</button>
-            <button data-value="タイムアタック">タイムアタック</button>
+            <button data-value="早押し">早押し (準備中)</button>
+            <button data-value="タイムアタック">タイムアタック (準備中)</button>
         </div>
 
         <h2>モード</h2>
@@ -230,12 +230,29 @@
         <button class="back-btn" id="lobby-leave">退出</button>
     </section>
 
-    <!-- 対戦のゲーム画面。まだ中身は作っていないので「ゲーム開始」だけ出す。 -->
-    <section id="versus-game" hidden>
-        <p id="versus-started">ゲーム開始</p>
-        <p class="screen-note">ここから先 (レース・早押し・タイムアタック) はまだ作っていません。</p>
-        <button class="back-btn" id="versus-game-leave">退出</button>
+    <!-- 対戦の結果。順位と、自分の答えの ✓ / ✕ を出す。
+         もう一度 はホストだけ。押すと全員ロビーに戻る。 -->
+    <section id="versus-result" hidden>
+        <h1>結果</h1>
+        <p id="race-reason" class="race-reason"></p>
+
+        <div id="rank-list"></div>
+
+        <h2 id="race-review-title">あなたの答え</h2>
+        <div id="race-review"></div>
+
+        <p id="result-note" class="screen-note"></p>
+        <button id="again-btn">もう一度</button>
+        <button class="back-btn" id="result-leave">退出</button>
     </section>
+
+    <!-- 対戦中の進みぐあい。<section> の外に置いてあるので、
+         ゲーム画面 (レース中) でもロビー (観戦中) でも同じものが出せる。 -->
+    <div id="versus-hud" hidden>
+        <p id="versus-timer">0:00</p>
+        <div id="versus-bars"></div>
+        <p id="versus-note"></p>
+    </div>
 
     <!-- 3・2・1 のカウントダウン。画面全体をおおう。 -->
     <div id="countdown" hidden>
@@ -247,7 +264,7 @@
         <div class="dialog" role="dialog" aria-modal="true"
              aria-labelledby="quit-title">
             <p id="quit-title" class="dialog-title">ゲームを終了しますか？</p>
-            <p class="dialog-note">ここまでの結果を表示します</p>
+            <p id="quit-note" class="dialog-note">ここまでの結果を表示します</p>
             <div class="dialog-buttons">
                 <button id="quit-cancel">続ける</button>
                 <button id="quit-confirm">終了</button>

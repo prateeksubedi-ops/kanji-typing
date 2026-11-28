@@ -6,7 +6,9 @@
 //  - Broadcast (合図を送る)     … ホストの「スタート」を全員に伝えるのに使う
 //
 //  部屋 = チャンネル "room-XXXX"。誰もいなくなれば部屋も消える。
-//  ゲームそのもの (レース / 早押し / タイムアタック) はまだ作っていない。
+//
+//  ステップ2 で レース を足した (このファイルの下半分)。
+//  早押し と タイムアタック はまだ作っていない。
 // ===========================================================
 
 const MIN_PLAYERS = 2;
@@ -25,7 +27,7 @@ const versusScreen = document.getElementById("versus");
 const hostSetup = document.getElementById("host-setup");
 const joinScreen = document.getElementById("join");
 const lobbyScreen = document.getElementById("lobby");
-const versusGame = document.getElementById("versus-game");
+const versusResult = document.getElementById("versus-result");
 
 const hostNameInput = document.getElementById("host-name");
 const typeBox = document.getElementById("vs-type");
@@ -53,6 +55,20 @@ const lobbyStartBtn = document.getElementById("lobby-start-btn");
 
 const countdownEl = document.getElementById("countdown");
 const countdownNumber = document.getElementById("countdown-number");
+
+// 結果 (順位) の画面
+const raceReasonEl = document.getElementById("race-reason");
+const rankList = document.getElementById("rank-list");
+const raceReviewTitle = document.getElementById("race-review-title");
+const raceReview = document.getElementById("race-review");
+const resultNote = document.getElementById("result-note");
+const againBtn = document.getElementById("again-btn");
+
+// ゲーム中ずっと出している進みぐあいの箱 (HUD)
+const versusHud = document.getElementById("versus-hud");
+const versusTimer = document.getElementById("versus-timer");
+const versusBars = document.getElementById("versus-bars");
+const versusNote = document.getElementById("versus-note");
 
 // ゲームの種類ごとの設定。表 (MULTIPLAYER.md) をそのまま写したもの。
 // counts が null なら「問題数」の選択そのものが無い。
@@ -98,6 +114,7 @@ let syncTimer = null;
 let probing = false;         // まだ「様子を見ている」途中か (下の connectRoom 参照)
 let probeIsHost = false;     // その様子見が ホスト のものか 参加 のものか
 let countdownTimer = null;
+let countdownDone = null;    // 3・2・1 が終わったときに動かす関数
 
 // ===== Supabase につなぐ =====
 
@@ -321,6 +338,11 @@ function missingSetting() {
     if (!pickedType) {
         return "ゲームの種類を選んでください";
     }
+    // 作ってあるのは レース だけ。他を選んだ人はここで止める
+    // (部屋を作れてしまうと、スタートを押した時点で何も起きなくなる)。
+    if (pickedType !== "レース") {
+        return pickedType + " はまだ作っていません。今は レース だけ遊べます";
+    }
     if (!pickedMode) {
         return "モードを選んでください";
     }
@@ -441,8 +463,20 @@ function connectRoom(code, asHost) {
     });
 
     channel.on("presence", { event: "sync" }, onPresenceSync);
-    channel.on("broadcast", { event: "start" }, function () {
-        startCountdown();
+
+    // ホストの「スタート」。問題と制限時間が一緒に入っている。
+    channel.on("broadcast", { event: "start" }, function (message) {
+        beginGame(message.payload);
+    });
+
+    // 誰かが1問答えるたびに来る「今ここまで進んだ」の知らせ。
+    channel.on("broadcast", { event: "progress" }, function (message) {
+        takeProgress(message.payload);
+    });
+
+    // ホストの「もう一度」。全員でロビーに戻る。
+    channel.on("broadcast", { event: "again" }, function () {
+        backToLobby();
     });
 
     probing = true;
@@ -521,6 +555,9 @@ function trackPresence() {
 
     if (isHost()) {
         payload.settings = roomSettings;
+        // ゲーム中かどうかもホストが知らせる。これが無いと、ゲームが
+        // 始まったあとに入ってきた人は「今やっているのか」が分からない。
+        payload.playing = gameRunning();
         trackedAsHost = true;
     }
     channel.track(payload);
@@ -618,6 +655,7 @@ function unsubscribe() {
 function leaveRoom() {
     unsubscribe();
     stopCountdown();
+    resetRace();
 
     probing = false;
     roomCode = null;
@@ -682,8 +720,11 @@ function onPresenceSync() {
     const hostMeta = online.find(function (m) {
         return m.id === hostId;
     });
-    if (hostMeta && hostMeta.settings) {
-        roomSettings = hostMeta.settings;
+    if (hostMeta) {
+        if (hostMeta.settings) {
+            roomSettings = hostMeta.settings;
+        }
+        roomPlaying = hostMeta.playing === true;
     }
 
     // 自分が新しくホストになったら、設定を自分の presence に入れ直す。
@@ -693,6 +734,14 @@ function onPresenceSync() {
     }
 
     updateLobby();
+    updateHud();
+    updateResultButtons();
+
+    // ゲームの途中で入ってきた人のために、自分の進みぐあいを流し直す。
+    catchUpNewcomer(here.length);
+
+    // 誰かが抜けたせいで「残っている全員が終わった」ことになる場合がある。
+    checkGameOver();
 }
 
 // ===== ロビー =====
@@ -742,9 +791,12 @@ function updateLobby() {
 
     // スタートはホストだけ。2人以上オンラインでないと押せない。
     lobbyStartBtn.hidden = !isHost();
-    lobbyStartBtn.disabled = here < MIN_PLAYERS;
+    lobbyStartBtn.disabled = here < MIN_PLAYERS || watchingGame();
 
-    if (!isHost()) {
+    if (watchingGame()) {
+        // ゲーム中に入ってきた人はここで待つ。進みぐあいは下の HUD で見える。
+        lobbyNote.textContent = "今ゲーム中です。次のゲームから参加できます";
+    } else if (!isHost()) {
         lobbyNote.textContent = "ホストが始めるのを待っています";
     } else if (here < MIN_PLAYERS) {
         lobbyNote.textContent = "ルームコードを友だちに伝えてください (2人以上で始められます)";
@@ -754,12 +806,36 @@ function updateLobby() {
 }
 
 lobbyStartBtn.addEventListener("click", function () {
-    if (!isHost() || onlinePlayers().length < MIN_PLAYERS) {
+    if (!isHost() || onlinePlayers().length < MIN_PLAYERS || watchingGame()) {
+        return;
+    }
+    if (roomSettings.type !== "レース") {
+        lobbyNote.textContent = "このゲームの種類はまだ作っていません";
         return;
     }
 
-    // 送った本人にも届く設定 (broadcast.self) なので、ホストもこれで始まる
-    channel.send({ type: "broadcast", event: "start", payload: {} });
+    const questions = pickQuestions();
+    if (questions.length === 0) {
+        lobbyNote.textContent = "このレベルの問題データがありません";
+        return;
+    }
+
+    // 問題はホストが1回だけ混ぜて、そのまま全員に配る。
+    // 各自でシャッフルすると人によって順番が変わってしまう。
+    // 出場者もここで決める (この合図より後に入ってきた人は次のゲームから)。
+    // 送った本人にも届く設定 (broadcast.self) なので、ホストもこれで始まる。
+    channel.send({
+        type: "broadcast",
+        event: "start",
+        payload: {
+            mode: roomSettings.mode,
+            seconds: roomSettings.seconds,
+            questions: questions,
+            players: onlinePlayers().map(function (p) {
+                return { id: p.id, name: p.name };
+            })
+        }
+    });
 });
 
 // ===== 3・2・1 のカウントダウン =====
@@ -774,8 +850,9 @@ function showCountdownNumber(n) {
     countdownNumber.classList.add("pop");
 }
 
-function startCountdown() {
+function startCountdown(onDone) {
     stopCountdown();
+    countdownDone = onDone;
 
     let n = 3;
     showCountdownNumber(n);
@@ -785,8 +862,12 @@ function startCountdown() {
         n = n - 1;
 
         if (n === 0) {
+            // stopCountdown が countdownDone を消すので、先に取っておく
+            const done = countdownDone;
             stopCountdown();
-            showScreen(versusGame);
+            if (done) {
+                done();
+            }
             return;
         }
         showCountdownNumber(n);
@@ -794,11 +875,594 @@ function startCountdown() {
 }
 
 function stopCountdown() {
+    countdownDone = null;
     if (countdownTimer) {
         clearInterval(countdownTimer);
         countdownTimer = null;
     }
     countdownEl.hidden = true;
+}
+
+// ===========================================================
+//  レース (対戦 ステップ2)
+//
+//  全員が「同じ問題・同じ順番」を、自分のペースで解く。
+//  制限時間が来るか、残っている全員が解き終わったら終わり。
+//  順位は 正解数 → 同点なら早く終わった人。
+//
+//  通信は broadcast の3つだけ:
+//    start    … ホストが「問題・制限時間・出場者」を配る (スタート時に1回)
+//    progress … 各自が1問答えるたびに「正解数・どこまで進んだか」を送る
+//    again    … ホストの「もう一度」。全員ロビーに戻る
+//
+//  点数は各自のブラウザが言ってきたものをそのまま信じる (MULTIPLAYER.md の
+//  「やらないこと」のとおり、いかさま対策はしない)。
+// ===========================================================
+
+const RACE_TICK = 200;        // 残り時間を書きかえる間ごう (ミリ秒)
+const COUNTDOWN_MS = 3000;    // 3・2・1 にかかる時間
+
+let gameOn = false;        // ゲームが動いていると自分が思っているか (出場でも観戦でも)
+let iPlay = false;         // 自分が出場しているか (false = 見ているだけ)
+let raceOver = false;      // ゲームが終わったか
+let raceMode = null;       // "単語" か "漢字"
+let raceTotal = 0;         // 問題数
+let raceSeconds = 0;       // 制限時間。0 = 知らない (ゲーム中に入ってきた人)
+let raceStart = 0;         // 自分のレースが始まった時刻 (performance.now())
+let raceClock = null;      // 残り時間を数えるタイマー
+let raceFinished = false;  // 自分が解き終わった / 時間切れになった
+let myElapsed = null;      // 自分が終わるまでにかかった時間 (同点のときの順位決め)
+let raceParticipants = []; // このゲームに出ている人 [{ id, name }] (ホストが配る)
+let raceProgress = {};     // id → { name, correct, done, total, finished, elapsed }
+let roomPlaying = false;   // ホストの presence から読む「今ゲーム中」
+let lastOnlineCount = 0;   // 前回の sync のときに何人いたか (下の catchUp 用)
+
+// ===== 時間の数え方 =====
+//
+// 時刻 (Date.now) は端末ごとにずれているので、やりとりには使わない。
+// 使うのは performance.now()、つまり「スタートの合図からの経過ミリ秒」。
+// これならどの端末でも同じように数えられる。
+// 合図 (broadcast) は全員にほぼ同時 (通信のおくれぶんだけ) に届くので、
+// 3・2・1 も、制限時間が切れるタイミングも、全員そろう。
+// 同点のときの「早く終わった人」も、この経過ミリ秒でくらべる。
+
+function elapsedNow() {
+    return Math.round(performance.now() - raceStart);
+}
+
+// ===== 今どんな状態か =====
+
+// ホストが presence に出す「今ゲーム中」。自分が知っていることだけで決める。
+function gameRunning() {
+    return gameOn && !raceOver;
+}
+
+// ロビーで見ているだけか (ゲームに出ていないのに、部屋ではゲームが動いている)。
+function watchingGame() {
+    if (gameOn) {
+        return !iPlay && !raceOver;
+    }
+    // 自分は start の合図を受け取っていない = ゲームが始まったあとに来た人。
+    // ゲーム中かどうかはホストの presence から知る。
+    return roomPlaying;
+}
+
+function playerOnline(id) {
+    const p = findPlayer(id);
+    // まだ一覧に入っていない人は「いる」とみなす。
+    // いないことにすると、ゲームを早く終わらせてしまう。
+    return p ? p.online : true;
+}
+
+function playerFinished(id) {
+    const pr = raceProgress[id];
+    return pr ? pr.finished : false;
+}
+
+// ===== ホスト: 問題を用意する =====
+
+function pickQuestions() {
+    const lists = roomSettings.mode === "漢字" ? kanjiLists : wordLists;
+    const pool = lists[roomSettings.level];
+
+    if (!pool) {
+        return [];
+    }
+    // shuffle は script.js。元の一覧はさわらずコピーを混ぜてくれる。
+    return shuffle(pool).slice(0, roomSettings.count);
+}
+
+// ===== スタートの合図が来た =====
+
+function beginGame(data) {
+    if (!data || !data.questions || gameOn) {
+        return;
+    }
+
+    raceMode = data.mode;
+    raceSeconds = data.seconds;
+    raceTotal = data.questions.length;
+    raceParticipants = (data.players || []).slice();
+    raceProgress = {};
+    raceFinished = false;
+    myElapsed = null;
+    raceOver = false;
+    gameOn = true;
+
+    // 出場者の一覧に自分がいなければ観戦。
+    // (スタートが押された後に入ってきた人がここに来る)
+    iPlay = raceParticipants.some(function (p) {
+        return p.id === myId;
+    });
+
+    if (isHost()) {
+        trackPresence();     // playing: true を presence に入れる
+    }
+
+    if (iPlay) {
+        startCountdown(function () {
+            startRace(data.questions);
+        });
+    } else {
+        // 観戦の人にカウントダウンは出さない。
+        // ただし時計は出場者とそろえたいので、同じ3秒だけ待ってから始める。
+        setTimeout(function () {
+            startRace(null);
+        }, COUNTDOWN_MS);
+    }
+
+    updateLobby();
+    updateHud();
+}
+
+function startRace(questions) {
+    if (!gameOn || raceOver) {
+        return;    // 待っている間に部屋から出た / やめた
+    }
+
+    raceStart = performance.now();
+    raceClock = setInterval(raceTick, RACE_TICK);
+
+    if (iPlay) {
+        startVersusGame(questions, raceMode);   // script.js: ゲーム画面に入る
+        sendProgress();                         // 0点のバーを出しておく
+    }
+
+    raceTick();
+    updateLobby();
+    updateHud();
+}
+
+// ===== 時計 =====
+
+function raceTick() {
+    if (!gameOn || raceOver) {
+        return;
+    }
+
+    const leftMs = raceSeconds * 1000 - (performance.now() - raceStart);
+    showTime(leftMs > 0 ? Math.ceil(leftMs / 1000) : 0);
+
+    if (raceSeconds > 0 && leftMs <= 0) {
+        endRace("時間切れ");
+    }
+}
+
+function stopRaceClock() {
+    if (raceClock) {
+        clearInterval(raceClock);
+        raceClock = null;
+    }
+}
+
+// 90 → 「1:30」、5 → 「0:05」。のこり10秒を切ったら赤にする。
+function showTime(sec) {
+    const minutes = Math.floor(sec / 60);
+    const rest = sec % 60;
+
+    versusTimer.textContent = minutes + ":" + (rest < 10 ? "0" + rest : rest);
+    versusTimer.className = sec <= 10 ? "low" : "";
+}
+
+// ===== 自分の進みぐあいを送る =====
+
+// script.js が、1問答えるたびに (reportVersus から) 呼ぶ。
+function onVersusAnswer() {
+    if (!gameOn || !iPlay || raceOver) {
+        return;
+    }
+
+    // 全問終わった = ゴール。入力を止めて、かかった時間を覚える。
+    // ここで止めるので、最後の答えを見たまま他の人を待つことになる。
+    if (!raceFinished && answeredCount() >= raceTotal) {
+        markFinished(elapsedNow());
+        lockVersusGame();     // script.js
+    }
+
+    sendProgress();
+    checkGameOver();
+}
+
+// 新しい人が入ってきたら、自分の進みぐあいをもう一度流す。
+// progress は「1問答えたとき」にしか流れないので、これが無いと、
+// ゲームの途中で入ってきた人のバーが、誰かが次に答えるまで空っぽになる。
+function catchUpNewcomer(onlineNow) {
+    if (gameOn && iPlay && onlineNow > lastOnlineCount) {
+        sendProgress();
+    }
+    lastOnlineCount = onlineNow;
+}
+
+function markFinished(ms) {
+    if (raceFinished) {
+        return;
+    }
+    raceFinished = true;
+    myElapsed = ms;
+}
+
+function sendProgress() {
+    if (!channel || !iPlay) {
+        return;
+    }
+
+    const mine = {
+        id: myId,
+        name: myName,
+        correct: correctCount,      // script.js
+        done: answeredCount(),      // script.js
+        total: raceTotal,
+        finished: raceFinished,
+        elapsed: myElapsed
+    };
+
+    // 自分の分は待たずにそのまま反映する (送ったものも自分に返ってくるが、
+    // 中身は同じなので上書きされても変わらない)。
+    raceProgress[myId] = mine;
+    updateHud();
+
+    channel.send({ type: "broadcast", event: "progress", payload: mine });
+}
+
+// 誰かの進みぐあいが届いた
+function takeProgress(p) {
+    if (!p || !p.id) {
+        return;
+    }
+
+    raceProgress[p.id] = {
+        name: p.name,
+        correct: p.correct || 0,
+        done: p.done || 0,
+        total: p.total || 0,
+        finished: p.finished === true,
+        elapsed: typeof p.elapsed === "number" ? p.elapsed : null
+    };
+
+    updateHud();
+    checkGameOver();
+}
+
+// ===== 終わりの判定 =====
+
+// 「オンラインの出場者が全員終わった」かどうか。
+// 抜けた人 (オフライン) は待たない。自分もこの数に入っているので、
+// 自分が解き終わるまではここが true にならない。
+function everyoneDone() {
+    const left = raceParticipants.filter(function (p) {
+        return playerOnline(p.id) && !playerFinished(p.id);
+    });
+    return left.length === 0;
+}
+
+function checkGameOver() {
+    if (!gameOn || raceOver || raceParticipants.length === 0) {
+        return;
+    }
+    if (everyoneDone()) {
+        endRace("全員おわり");
+    }
+}
+
+// ゲームの終わり。時間切れは「全員いっせいに終わる」ので、
+// まだ解いている途中でもここで打ち切る (MULTIPLAYER.md のとおり)。
+function endRace(reason) {
+    if (!gameOn || raceOver) {
+        return;
+    }
+    raceOver = true;
+    stopRaceClock();
+    stopCountdown();
+
+    if (iPlay && !raceFinished) {
+        // 時間切れ。ここまでの正解数で決まり。
+        // かかった時間は制限時間いっぱいにしておく (解き終わった人より後ろ)。
+        markFinished(raceSeconds * 1000);
+        lockVersusGame();     // script.js
+        sendProgress();
+    }
+
+    // ホストは presence の playing を false に戻す。
+    // これでロビーで見ていた人も「終わった」と分かる。
+    if (channel && isHost()) {
+        trackPresence();
+    }
+
+    if (iPlay) {
+        showRanking(reason);
+    } else {
+        gameOn = false;
+        updateLobby();
+        updateHud();
+    }
+}
+
+// ===== 進みぐあいの箱 (HUD) =====
+
+function updateHud() {
+    const show = (gameOn && !raceOver) || watchingGame();
+
+    versusHud.hidden = !show;
+    if (!show) {
+        return;
+    }
+
+    // ゲーム中に入ってきた人は制限時間を知らないので、時計は出さない。
+    versusTimer.hidden = raceSeconds === 0;
+
+    drawBars();
+    versusNote.textContent = hudNote();
+}
+
+function hudNote() {
+    if (!iPlay) {
+        return "観戦中。次のゲームから参加できます";
+    }
+    if (raceFinished) {
+        return "おわり！ みんなを待っています";
+    }
+    return "";
+}
+
+// バーを出す人の一覧。
+// ふだんはホストが配った出場者の順 (入った順) を使う。
+// ゲーム中に入ってきた人はその一覧を持っていないので、
+// 届いた progress から作る (名前も progress に入っている)。
+function barPlayers() {
+    if (raceParticipants.length > 0) {
+        return raceParticipants;
+    }
+    return Object.keys(raceProgress).map(function (id) {
+        return { id: id, name: raceProgress[id].name || "？" };
+    });
+}
+
+function drawBars() {
+    versusBars.textContent = "";
+
+    barPlayers().forEach(function (p) {
+        const pr = raceProgress[p.id] || {};
+        const total = pr.total || raceTotal || 1;
+        const done = pr.done || 0;
+        const online = playerOnline(p.id);
+
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        if (p.id === myId) {
+            row.classList.add("me");       // 自分の行は目立たせる
+        }
+        if (!online) {
+            row.classList.add("offline");  // 抜けた人は灰色 (点数はそのまま)
+        }
+
+        const name = document.createElement("span");
+        name.className = "bar-name";
+        name.textContent = p.id === myId ? "あなた" : p.name;
+
+        // バーは「どこまで進んだか」。横に出す数字は正解数。
+        const track = document.createElement("span");
+        track.className = "bar-track";
+
+        const fill = document.createElement("span");
+        fill.className = "bar-fill";
+        fill.style.width = Math.round((done / total) * 100) + "%";
+        track.append(fill);
+
+        const scoreEl = document.createElement("span");
+        scoreEl.className = "bar-score";
+        scoreEl.textContent = pr.correct || 0;
+
+        row.append(name, track, scoreEl);
+
+        if (!online) {
+            row.append(makeBarTag("オフライン"));
+        } else if (pr.finished) {
+            row.append(makeBarTag("完了"));
+        }
+
+        versusBars.append(row);
+    });
+}
+
+function makeBarTag(text) {
+    const tag = document.createElement("span");
+    tag.className = "bar-tag";
+    tag.textContent = text;
+    return tag;
+}
+
+// ===== 順位 =====
+
+// 正解数の多い順。同点なら早く終わった人が上。
+// それも同じなら id でくらべる (keyComesFirst = 並べ方の規則はここだけ)。
+// 全員が同じ規則で並べるので、どの画面でも順位は同じになる。
+function ranking() {
+    const rows = barPlayers().map(function (p) {
+        const pr = raceProgress[p.id] || {};
+        return {
+            id: p.id,
+            name: p.name,
+            correct: pr.correct || 0,
+            // 終わっていない人 (通信が切れた人など) は一番後ろ
+            elapsed: typeof pr.elapsed === "number" ? pr.elapsed : Infinity,
+            online: playerOnline(p.id)
+        };
+    });
+
+    rows.sort(function (a, b) {
+        if (a.correct !== b.correct) {
+            return b.correct - a.correct;
+        }
+        if (a.elapsed !== b.elapsed) {
+            return a.elapsed - b.elapsed;
+        }
+        return keyComesFirst(a.id, b.id) ? -1 : 1;
+    });
+    return rows;
+}
+
+function showRanking(reason) {
+    clearVersusGame();      // script.js: ソロの動きに戻す
+    hideQuitDialog();       // script.js
+    exitBtn.hidden = true;
+    progress.hidden = true;
+
+    raceReasonEl.textContent = reason === "時間切れ"
+        ? "時間切れ！"
+        : "全員おわり！";
+
+    drawRanking();
+    drawReview();
+    updateResultButtons();
+    updateHud();            // raceOver なので HUD は消える
+
+    showScreen(versusResult);
+}
+
+function drawRanking() {
+    rankList.textContent = "";
+
+    ranking().forEach(function (r, i) {
+        const row = document.createElement("div");
+        row.className = "rank-row";
+        if (r.id === myId) {
+            row.classList.add("me");
+        }
+        if (!r.online) {
+            row.classList.add("offline");
+        }
+
+        const place = document.createElement("span");
+        place.className = "rank-place";
+        place.textContent = (i + 1) + "位";
+
+        const name = document.createElement("span");
+        name.className = "rank-name";
+        name.textContent = r.id === myId ? r.name + " (あなた)" : r.name;
+
+        const scoreEl = document.createElement("span");
+        scoreEl.className = "rank-score";
+        scoreEl.textContent = r.correct + "問";
+
+        row.append(place, name, scoreEl);
+        rankList.append(row);
+    });
+}
+
+// 自分が答えた問題の ✓ / ✕。answered (script.js) に記録が入っている。
+// 飛び飛びの配列なので forEach は答えた問題だけを回る
+// (時間切れでとばした問題は出てこない)。
+function drawReview() {
+    raceReview.textContent = "";
+
+    answered.forEach(function (rec) {
+        const row = document.createElement("div");
+        row.className = "skipped-item";
+
+        const mark = document.createElement("span");
+        const ok = rec.outcome === "ok";
+        mark.className = ok ? "review-mark ok" : "review-mark ng";
+        mark.textContent = ok ? "✓" : "✕";
+
+        const kanjiSpan = document.createElement("span");
+        kanjiSpan.className = "skipped-kanji";
+        kanjiSpan.textContent = rec.item.kanji;
+
+        const textWrap = document.createElement("span");
+
+        const readingSpan = document.createElement("span");
+        readingSpan.textContent = itemReadingsText(rec.item);   // script.js
+
+        const meaningSpan = document.createElement("span");
+        meaningSpan.className = "skipped-meaning";
+        meaningSpan.textContent = meaningsText(rec.item);       // script.js
+        meaningSpan.hidden = rec.item.meanings.length === 0;
+
+        textWrap.append(readingSpan, meaningSpan);
+        row.append(mark, kanjiSpan, textWrap);
+        raceReview.append(row);
+    });
+
+    raceReviewTitle.hidden = answeredCount() === 0;
+}
+
+// もう一度 はホストだけ。ホストが抜けて自分がホストになったら出す必要があるので、
+// presence が変わるたびに (onPresenceSync から) ここを通る。
+function updateResultButtons() {
+    if (versusResult.hidden) {
+        return;
+    }
+
+    againBtn.hidden = !isHost();
+    resultNote.textContent = isHost()
+        ? "もう一度 をおすと、全員でロビーに戻ります"
+        : "ホストが もう一度 をおすと、全員でロビーに戻ります";
+}
+
+againBtn.addEventListener("click", function () {
+    if (!isHost() || !channel) {
+        return;
+    }
+    channel.send({ type: "broadcast", event: "again", payload: {} });
+});
+
+// ===== もう一度 / 片づけ =====
+
+// レースの状態を全部まっさらにする。部屋からは出ない。
+function resetRace() {
+    stopRaceClock();
+
+    gameOn = false;
+    iPlay = false;
+    raceOver = false;
+    raceMode = null;
+    raceTotal = 0;
+    raceSeconds = 0;
+    raceFinished = false;
+    myElapsed = null;
+    raceParticipants = [];
+    raceProgress = {};
+    roomPlaying = false;
+    lastOnlineCount = 0;
+
+    clearVersusGame();     // script.js
+    versusHud.hidden = true;
+}
+
+// ホストの「もう一度」で全員ここに来る。同じ部屋・同じ人でロビーに戻る。
+function backToLobby() {
+    resetRace();
+
+    exitBtn.hidden = true;
+    progress.hidden = true;
+
+    if (channel && isHost()) {
+        trackPresence();   // playing: false に戻す
+    }
+
+    updateLobby();
+    updateHud();
+    showScreen(lobbyScreen);
 }
 
 // ===== 画面の行き来 =====
@@ -830,4 +1494,4 @@ document.getElementById("versus-back").addEventListener("click", goHome);
 document.getElementById("host-back").addEventListener("click", openVersus);
 document.getElementById("join-back").addEventListener("click", openVersus);
 document.getElementById("lobby-leave").addEventListener("click", goHome);
-document.getElementById("versus-game-leave").addEventListener("click", goHome);
+document.getElementById("result-leave").addEventListener("click", goHome);

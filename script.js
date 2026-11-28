@@ -54,6 +54,8 @@ const exitBtn = document.getElementById("exit-btn");
 
 // ===== 終了の確認ボックスの要素 =====
 const quitDialog = document.getElementById("quit-dialog");
+const quitTitle = document.getElementById("quit-title");
+const quitNote = document.getElementById("quit-note");
 const quitCancel = document.getElementById("quit-cancel");
 const quitConfirm = document.getElementById("quit-confirm");
 
@@ -94,6 +96,16 @@ let draft = null;
 
 // 終了の確認ボックスが開いているか。開いている間はゲームを止める。
 let quitOpen = false;
+
+// ===== 対戦 (versus.js) とつながる部分 =====
+// 対戦のゲーム中か。true の間だけ、ソロと動きを変える:
+//   ・前へ (振り返り) が使えない
+//   ・答えるたびに自分の進みぐあいを versus.js から配信する
+//   ・最後まで解いても結果画面は出さない (順位は versus.js が出す)
+let versusActive = false;
+// 対戦で自分の番が終わったか (全問終わり か 時間切れ)。
+// true の間は入力もショートカットも受け付けない。
+let versusDone = false;
 
 // ===== 共通の関数 =====
 
@@ -242,9 +254,9 @@ startBtn.addEventListener("click", function () {
     }
 
     if (selectedMode === "単語") {
-        startWordGame();
+        startWordGame(shuffle(wordLists[selectedLevel]).slice(0, selectedCount));
     } else {
-        startKanjiGame();
+        startKanjiGame(shuffle(kanjiLists[selectedLevel]).slice(0, selectedCount));
     }
 });
 
@@ -261,8 +273,10 @@ function resetGameState() {
 
 // ===== 単語モード =====
 
-function startWordGame() {
-    gameWords = shuffle(wordLists[selectedLevel]).slice(0, selectedCount);
+// list = 出題する単語の一覧。ホーム画面からはシャッフルして渡し、
+// 対戦ではホストが配ったものをそのまま渡す (ここで混ぜ直すと人によって順番が変わる)。
+function startWordGame(list) {
+    gameWords = list;
     resetGameState();
     showWord();
 
@@ -317,6 +331,7 @@ function checkWord() {
         record(item, "ok", { answer: answer.value }, { ok: true });
         setFeedback(result, "正解 !  (Enterで次へ)", "ok");
         showWordAnswer(item, true);
+        reportVersus();
     } else {
         setFeedback(result, "ちがいます", "ng");
     }
@@ -331,6 +346,7 @@ function skipWord() {
     record(item, "skip", { answer: answer.value }, { ok: ok });
     setFeedback(result, "スキップ  (Enterで次へ)", "skip");
     showWordAnswer(item, ok);
+    reportVersus();
 }
 
 function nextWord() {
@@ -346,13 +362,14 @@ function nextWord() {
 }
 
 function finishWordGame() {
-    showSummary();
+    finishGame();
 }
 
 // ===== 漢字モード =====
 
-function startKanjiGame() {
-    gameKanji = shuffle(kanjiLists[selectedLevel]).slice(0, selectedCount);
+// list = 出題する漢字の一覧 (startWordGame と同じ考え方)。
+function startKanjiGame(list) {
+    gameKanji = list;
     resetGameState();
     showKanji();
 
@@ -433,6 +450,7 @@ function checkKanji() {
                { onOk: true, kunOk: true });
         setFeedback(kanjiResult, "正解 !  (Enterで次へ)", "ok");
         showAnswer(item, true, true);
+        reportVersus();
         return;
     }
 
@@ -515,6 +533,7 @@ function skipKanji() {
            { onOk: onOk, kunOk: kunOk });
     setFeedback(kanjiResult, "スキップ  (Enterで次へ)", "skip");
     showAnswer(item, onOk, kunOk);
+    reportVersus();
 }
 
 function nextKanji() {
@@ -530,7 +549,7 @@ function nextKanji() {
 }
 
 function finishKanjiGame() {
-    showSummary();
+    finishGame();
 }
 
 // ===== 振り返り (前へ / 次へ) =====
@@ -590,7 +609,8 @@ function updateNavButtons() {
     const nav = navParts();
     const prevTarget = inReview() ? reviewIndex - 1 : index - 1;
 
-    nav.prev.disabled = prevTarget < 0 || !answered[prevTarget];
+    // 対戦では 前へ (振り返り) は使えない。
+    nav.prev.disabled = versusActive || prevTarget < 0 || !answered[prevTarget];
     nav.next.disabled = !inReview();
 }
 
@@ -656,6 +676,9 @@ function showKanjiReview(rec) {
 function goPrev() {
     const target = inReview() ? reviewIndex - 1 : index - 1;
 
+    if (versusActive) {
+        return;   // 対戦では振り返りをしない
+    }
     if (target < 0 || !answered[target]) {
         return;
     }
@@ -732,6 +755,9 @@ function checkCurrent() {
 }
 
 function onSkipButtonClick() {
+    if (versusDone) {
+        return;   // 対戦で自分の番が終わっている
+    }
     if (waitingForNext) {
         goNextQuestion();
     } else {
@@ -769,6 +795,16 @@ function openQuitDialog() {
     if (!gameVisible() || quitOpen) {
         return;
     }
+
+    // 対戦では「終了」は部屋から出ることなので、文も変える。
+    if (versusActive) {
+        quitTitle.textContent = "対戦をやめますか？";
+        quitNote.textContent = "部屋から出てホームに戻ります";
+    } else {
+        quitTitle.textContent = "ゲームを終了しますか？";
+        quitNote.textContent = "ここまでの結果を表示します";
+    }
+
     quitOpen = true;
     quitDialog.hidden = false;
     quitCancel.focus();   // 安全な方 (続ける) から始める
@@ -789,6 +825,12 @@ function closeQuitDialog() {
 // 終了: ここまでの結果を出す。1問も答えていなければ結果は出さずホームへ。
 function quitGame() {
     hideQuitDialog();
+
+    // 対戦の途中でやめたときは、部屋から出てホームへ (goHome が leaveRoom を呼ぶ)。
+    if (versusActive) {
+        goHome();
+        return;
+    }
 
     if (answeredCount() === 0) {
         goHome();
@@ -914,6 +956,11 @@ document.addEventListener("keydown", function (event) {
         return;
     }
 
+    // 対戦で自分の番が終わったあとは、Esc (上) 以外のキーは何もしない。
+    if (versusDone) {
+        return;
+    }
+
     // Windows は Ctrl、Mac は Cmd (metaKey)
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
@@ -952,6 +999,61 @@ document.addEventListener("keydown", function (event) {
         }
     }
 });
+
+// ===== 対戦とのつなぎ目 =====
+// 対戦の中身 (部屋・通信・順位) は versus.js にある。
+// ここにあるのは「ソロのゲーム画面を対戦でも使うための出入口」だけ。
+
+// 対戦のゲームを始める。問題はホストが配ったものをそのまま使う。
+function startVersusGame(questions, mode) {
+    versusActive = true;
+    versusDone = false;
+    selectedMode = mode;      // isKanjiMode() がこれを見る
+
+    if (mode === "漢字") {
+        startKanjiGame(questions);
+    } else {
+        startWordGame(questions);
+    }
+}
+
+// 対戦で自分の番が終わったとき (全問終わり か 時間切れ)。
+// 画面はそのまま残して、入力だけ止める。
+// = 先に終わった人は、他の人の進みぐあいを見ながら待つことになる。
+function lockVersusGame() {
+    versusDone = true;
+    waitingForNext = false;
+
+    navParts().skipCell.hidden = true;
+    if (isKanjiMode()) {
+        setInputsLocked(true);
+    } else {
+        answer.readOnly = true;
+    }
+    blurActiveButton();
+}
+
+// 対戦をやめた / 順位を出したあと。ソロの動きに戻す。
+function clearVersusGame() {
+    versusActive = false;
+    versusDone = false;
+}
+
+// 答えたことを対戦の相手に知らせる。各モードの答え合わせの最後で呼ぶ。
+function reportVersus() {
+    if (versusActive) {
+        onVersusAnswer();   // versus.js
+    }
+}
+
+// 最後の問題まで終わったとき。ソロは結果画面、対戦は versus.js にまかせる。
+function finishGame() {
+    if (versusActive) {
+        onVersusAnswer();   // versus.js (もう終わっていれば何もしない)
+    } else {
+        showSummary();
+    }
+}
 
 // ===== 結果画面 =====
 

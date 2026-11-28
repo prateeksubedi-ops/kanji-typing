@@ -23,7 +23,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
   - #game: 単語 mode
   - #kanji-game: 漢字 mode
   - #summary: results for BOTH modes (score + skipped items for review)
-  - #versus / #host-setup / #join / #lobby / #versus-game: 対戦 (see below)
+  - #versus / #host-setup / #join / #lobby: 対戦 (see below)
+  - #versus-result: the 対戦 ranking screen (順位 + your own ✓/✕ review)
+- `#versus-hud` is NOT a screen: it is a div that lives outside every `<section>`,
+  so the same progress bars show under the game screen (playing) and under the
+  lobby (watching). `showScreen` never touches it; `updateHud()` does.
 - `showScreen(el)` (script.js) hides every `<section>` but one. Everything that
   changes screens goes through it, so a new screen can't be left visible by
   accident. Adding a screen means adding a `<section>` and nothing else.
@@ -179,6 +183,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
   it back. Order matters there: showWord/showKanji resets the screen FIRST, then
   the draft goes back in, then the reveal is rebuilt if `waitingForNext` was set.
 - Starting a game clears everything through `resetGameState()`.
+- 振り返り is solo-only: `versusActive` disables 前へ and makes `goPrev()` return.
 
 ## Done: キーボードショートカット
 - One `keydown` listener on `document` handles all of it. It returns immediately
@@ -246,10 +251,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
 
 ## Done: 対戦 ステップ1 (部屋とロビー) — versus.js
 Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
-feature. **Only step 1 is built**: the Supabase connection, the ☰ menu, the
-ホスト / 参加 screens, room codes, the lobby, host migration and the 3-2-1
-countdown. After the countdown everyone lands on `#versus-game`, which shows
-「ゲーム開始」 and nothing else — the three game types are step 2.
+feature. Step 1 is the Supabase connection, the ☰ menu, the ホスト / 参加
+screens, room codes, the lobby, host migration and the 3-2-1 countdown.
+**レース (step 2) is built on top of it — see the next section.** 早押し and
+タイムアタック are not: `missingSetting()` refuses them on the host's settings
+screen, and their buttons are labelled 「(準備中)」.
 
 - `config.js` holds `supabaseConfig = { url, anonKey }`. The anon key is meant to
   be public, so it is committed and served. **Never put `service_role` there.**
@@ -352,13 +358,94 @@ countdown. After the countdown everyone lands on `#versus-game`, which shows
 - The countdown is a full-screen overlay (`#countdown`, `--overlay`) showing
   3 → 2 → 1, each number replayed through the `.pop` animation by removing and
   re-adding the class (the `void offsetWidth` in between is what forces the
-  restart). Then `showScreen(versusGame)`.
+  restart). `startCountdown(onDone)` takes a callback and runs it at 0;
+  `stopCountdown()` clears it, so the callback is read into a local FIRST.
 - `leaveRoom()` unsubscribes, removes the channel and clears all room state.
   `goHome()` calls it, so 退出 / 戾る / ☰ → 対戦 can never leave a stale
   subscription behind.
-- Still missing from the spec on purpose: late joiners can get into a room whose
-  game has started, but there is no game state to show them yet, so they just
-  sit in the lobby.
+
+## Done: 対戦 ステップ2 (レース) — versus.js の下半分 + script.js のつなぎ目
+
+レースだけ。全員が同じ問題を自分のペースで解き、制限時間が来るか、残っている
+全員が解き終わったら終わり。順位は 正解数 → 同点なら早く終わった人。
+
+### ソロのゲーム画面をそのまま使う
+- 対戦中の画面は `#game` / `#kanji-game` そのもの。答え合わせ・IME・カタカナ→
+  ひらがな・複数の読み、全部ソロと同じコードが動く。対戦専用の画面は
+  `#versus-result` (順位) と `#versus-hud` (進みぐあい) だけ。
+- script.js 側のつなぎ目は「対戦とのつなぎ目」の節にまとまっている:
+  `startVersusGame(questions, mode)` / `lockVersusGame()` / `clearVersusGame()` /
+  `reportVersus()` / `finishGame()`。状態は `versusActive` と `versusDone` の2つ。
+- `startWordGame(list)` / `startKanjiGame(list)` は**出題リストを受け取る形に変えた**。
+  ホーム画面が `shuffle(...).slice(...)` を渡し、対戦はホストが配った物を渡す。
+  対戦側でシャッフルし直すと、人によって順番が変わってしまう。
+- `reportVersus()` は 4か所 (checkWord / skipWord / checkKanji / skipKanji) の
+  **いちばん最後**で呼ぶ。`record()` の中ではだめ: record は `showWordAnswer` の
+  前に走るので、`lockVersusGame()` が消した `waitingForNext` を直後に立て直されてしまう。
+- `versusDone` は keydown リスナーの Esc の**後**で止める。先に終わった人も
+  ✕ / Esc で部屋から出られる必要があるため。
+- 対戦中の ✕ / Esc → 終了 は `goHome()` (= 部屋から出る)。確認ボックスの文も
+  `openQuitDialog()` が対戦用に差し替える。
+
+### 通信 (broadcast は3つだけ。データベースは相変わらず無い)
+- `start` … ホストが `{ mode, seconds, questions, players }` を1回だけ流す。
+  **問題そのものを送る** (インデックスではなく)。各自の data.js / words.js が
+  古くても、全員が同じ問題を見られるようにするため。80問でも十分小さい。
+  `players` がその回の出場者。この合図より後に来た人は入っていない = 観戦。
+- `progress` … 1問答えるたびに `{ id, name, correct, done, total, finished, elapsed }`。
+  `broadcast: { self: true }` なので自分にも返ってくる (道が1本で済む)。
+- `again` … ホストの「もう一度」。全員 `backToLobby()`。
+- 点数は各自のブラウザの自己申告。MULTIPLAYER.md の「やらないこと」のとおり。
+
+### 時間 — 時計は使わない
+- `performance.now()` で「スタートの合図から何ミリ秒たったか」を数える。
+  端末の時計 (`Date.now`) はずれているので、**時刻そのものはやりとりしない**。
+  合図は全員にほぼ同時に届くので、3・2・1 も時間切れもそろう。
+- 同点のときの「早く終わった人」も、この経過ミリ秒 (`elapsed`) でくらべる。
+  時間切れで終わった人は `elapsed = 制限時間` なので、必ず完走者より後ろ。
+- **時間切れ = ゲームそのものの終わり**。「自分だけ終わって待つ」ではない
+  (MULTIPLAYER.md の「時間切れで終わる」をそのまま実装)。
+
+### 終わりの判定
+- `endRace(reason)` は2通りから呼ばれる: 時間切れ (`raceTick`) と、
+  `everyoneDone()` = 「オンラインの出場者が全員 finished」(`checkGameOver`)。
+- 自分も出場者に入っているので、自分が解き終わるまでは終わらない。
+  抜けた人 (オフライン) は待たない。だから `onPresenceSync` からも
+  `checkGameOver()` を呼ぶ — 誰かが抜けた瞬間に終わることがある。
+- `playerOnline()` は一覧に無い人を**オンライン扱い**にする。
+  いない事にすると、知らない人の分でゲームを早く終わらせてしまう。
+- 全問解き終わった判定は「最後の答えを**記録した**とき」。Enter を押して
+  次に進むのを待たない。待つと、最後の1問の Enter を押さない人のせいで
+  全員が時間切れまで待たされる。そのかわり画面は最後の答えを出したまま止める。
+
+### 観戦 (ゲーム中に入ってきた人)
+- ロビーのまま `#versus-hud` だけ見せる。`watchingGame()` が true の間は
+  スタートも押せず、ロビーの一行が「今ゲーム中です」に変わる。
+- ゲームが動いているかは**ホストの presence の `playing`**で分かる
+  (`gameRunning()` を `trackPresence()` が入れている)。start の合図は後から来た
+  人には届かないので、これが無いと何も分からない。
+- `progress` は「答えたとき」にしか流れないので、入ってきた直後のバーが空に
+  なる。`catchUpNewcomer()` が、オンラインの人数が増えた sync で自分の進みぐあい
+  を流し直してこれを埋める。
+- 出場者一覧を持っていない人は、届いた `progress` からバーを作る
+  (`barPlayers()`)。名前が payload に入っているのはこのため。
+- ホストが抜けて「start を受け取っていない人」がホストになれるのは、出場者が
+  全員いなくなった時だけ (order は入った順なので、後から来た人の番号は必ず大きい)。
+  その時はゲームも終わっているので、`gameRunning()` が false で正しい。
+
+### 画面
+- `#versus-hud` = 残り時間 + 全員のバー + 一行メモ。`<section>` の外にあるので
+  ゲーム画面でもロビーでも同じ物が出る。自分の行は `.me` (アクセント色)、
+  抜けた人は `.offline` で灰色 + 「オフライン」のふだ、終わった人は「完了」。
+  残り10秒で時計が赤 (`#versus-timer.low`)。
+- `#versus-result` = 時間切れ / 全員おわり → 順位 → 自分の答えの ✓ / ✕ →
+  もう一度 (ホストだけ) / 退出。並べ方は `ranking()` ひとつだけで、同点は
+  `elapsed`、それも同じなら `keyComesFirst` — 全員の画面で同じ順になる。
+- もう一度 はホストが変わると出す相手も変わるので、`updateResultButtons()` を
+  `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
+- 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
+  `.review-mark` (✓ / ✕) を足しただけ。
+- `index.html` links `style.css?v=6`.
 
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
@@ -390,11 +477,12 @@ countdown. After the countdown everyone lands on `#versus-game`, which shows
   saved progress are still unbuilt.
 
 ## Planned
-- 対戦 (multiplayer) **step 2**: the three game types themselves — レース /
-  早押し / タイムアタック, the shared shuffled question list broadcast by the
-  host, live progress for all players, the ranking screen with もう一度 / 退出,
-  and showing late joiners the game in progress. `MULTIPLAYER.md` specs all of
-  it; step 1 (above) is done.
+- 対戦 (multiplayer) **step 3**: the two remaining game types, 早押し and
+  タイムアタック. `MULTIPLAYER.md` specs both. 早押し needs something レース did
+  not: one shared question at a time, a per-question countdown, and the host
+  deciding who answered first by the order the answers reach it. タイムアタック
+  is closer to レース — a 300-question list and no 問題数, so most of the レース
+  code (HUD, ranking, finish handling) should carry over.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.

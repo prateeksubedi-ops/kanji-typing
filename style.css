@@ -485,9 +485,12 @@ header button {
     border-bottom: 1px solid var(--line);
 }
 
+/* 1文字の漢字は 48px の枠にそろえ、2文字以上の単語 (写真 など) は
+   枠を広げて折り返させない。 */
 .skipped-kanji {
     font-size: 32px;
-    width: 48px;
+    min-width: 48px;
+    white-space: nowrap;
     text-align: center;
     color: var(--kanji-color);
     font-family: var(--kanji-font);
@@ -665,10 +668,11 @@ header button {
     text-transform: uppercase;
 }
 
-/* 部屋を作る / 参加する / スタート はスタートと同じピルの形。 */
+/* 部屋を作る / 参加する / スタート / もう一度 はスタートと同じピルの形。 */
 #create-room-btn,
 #join-room-btn,
-#lobby-start-btn {
+#lobby-start-btn,
+#again-btn {
     font-size: 22px;
     padding: 14px 48px;
     border: none;
@@ -806,12 +810,200 @@ header button {
     }
 }
 
-/* ゲーム本体はまだ無いので、始まったことだけ出す。 */
-#versus-started {
-    margin: 70px 0 14px;
-    font-size: 46px;
+/* ===== レース中の進みぐあい (HUD) ===== */
+
+/* display を指定しているので hidden 属性用の指定も必ず書く。 */
+#versus-hud[hidden] {
+    display: none;
+}
+
+/* <section> の外にあるので、ゲーム画面でもロビーでも同じ見た目で出る。
+   body が縦の flex なので、今出ている画面のすぐ下にならぶ。 */
+#versus-hud {
+    display: block;
+    width: min(420px, 100%);
+    margin: 36px auto 0;
+    padding: 14px 16px 8px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    background-color: var(--dialog-bg);
+}
+
+/* 残り時間。読みやすいように等幅フォント。 */
+#versus-timer[hidden] {
+    display: none;
+}
+
+#versus-timer {
+    display: block;
+    margin: 0 0 10px;
+    font-family: monospace;
+    font-size: 32px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    color: var(--accent);
+}
+
+/* のこり10秒を切ったら赤。 */
+#versus-timer.low {
+    color: var(--ng);
+}
+
+#versus-note {
+    margin: 8px 0 4px;
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 16px;      /* 文が出ていない時も高さが変わらないように */
+}
+
+/* 一人ぶんの行 = 名前 + バー + 正解数 (+ ふだ)。 */
+.bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+}
+
+.bar-name {
+    width: 92px;
+    flex-shrink: 0;
+    font-size: 14px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;   /* 長い名前は「…」で切る */
+    color: var(--text);
+}
+
+/* バーの外わく。中の .bar-fill の幅が「どこまで進んだか」。 */
+.bar-track {
+    flex: 1;
+    height: 12px;
+    border-radius: 999px;
+    background-color: var(--line);
+    overflow: hidden;
+}
+
+.bar-fill {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background-color: var(--accent);
+    transition: width 0.2s;
+}
+
+/* 横の数字は正解数。 */
+.bar-score {
+    width: 26px;
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: right;
+    color: var(--accent);
+}
+
+/* 完了 / オフライン の小さなふだ。 */
+.bar-tag {
+    flex-shrink: 0;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* 自分の行。 */
+.bar-row.me .bar-name {
     font-weight: bold;
     color: var(--accent);
+}
+
+/* 抜けた人は灰色。点数はそのまま残す。 */
+.bar-row.offline {
+    opacity: 0.45;
+}
+
+/* ===== 対戦の結果 (順位) ===== */
+
+.race-reason {
+    margin: 10px 0 24px;
+    font-size: 26px;
+    font-weight: bold;
+    color: var(--accent);
+}
+
+#rank-list {
+    max-width: 400px;
+    margin: 0 auto 36px;
+    text-align: left;
+}
+
+.rank-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.rank-place {
+    width: 40px;
+    flex-shrink: 0;
+    font-size: 17px;
+    font-weight: bold;
+    text-align: center;
+    color: var(--muted);
+}
+
+.rank-name {
+    flex: 1;
+    font-size: 17px;
+    color: var(--text);
+}
+
+.rank-score {
+    flex-shrink: 0;
+    font-size: 17px;
+    font-weight: bold;
+    color: var(--accent);
+}
+
+.rank-row.me .rank-name {
+    font-weight: bold;
+    color: var(--accent);
+}
+
+.rank-row.offline {
+    opacity: 0.45;
+}
+
+/* 自分の答えの振り返り。行は結果画面 (.skipped-item) と同じ形を使う。 */
+#race-review {
+    max-width: 520px;
+    margin: 0 auto 36px;
+    text-align: left;
+}
+
+.review-mark {
+    width: 24px;
+    flex-shrink: 0;
+    font-size: 20px;
+    font-weight: bold;
+    text-align: center;
+}
+
+.review-mark.ok {
+    color: var(--ok);
+}
+
+.review-mark.ng {
+    color: var(--ng);
+}
+
+#race-review-title[hidden] {
+    display: none;
 }
 
 /* ===== フッター ===== */
@@ -883,7 +1075,8 @@ footer a {
     #home-btn,
     #create-room-btn,
     #join-room-btn,
-    #lobby-start-btn {
+    #lobby-start-btn,
+    #again-btn {
         padding: 14px 40px;
     }
 
@@ -897,7 +1090,13 @@ footer a {
         font-size: 100px;
     }
 
-    #versus-started {
-        font-size: 36px;
+    /* せまい画面では名前の欄をつめて、バーの長さを残す。 */
+    .bar-name {
+        width: 68px;
+        font-size: 13px;
+    }
+
+    #versus-timer {
+        font-size: 28px;
     }
 }
