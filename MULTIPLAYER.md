@@ -3,9 +3,8 @@
 The plan for playing 漢字タイピング against other people. This file is the spec;
 it describes the whole feature, including the parts that are not built.
 
-**Built so far**: the room / lobby / presence side (step 1), **レース** (step 2)
-and **タイムアタック** (step 3).
-**Not built**: 早押し — picking it is refused on the host's settings screen.
+**All of it is built**: the room / lobby / presence side (step 1), **レース**
+(step 2), **タイムアタック** (step 3) and **早押し** (step 4).
 See CLAUDE.md for what the code actually does.
 
 ## Tech
@@ -86,7 +85,13 @@ Chosen by the host before the room opens:
   **2 seconds**, then the next question.
 - If the countdown runs out: reveal the answer, nobody scores, next question.
 - **No skipping.**
-- **Ranking**: most points.
+- The host drives the rounds: it broadcasts 「round N, start now」, and the
+  countdown runs from the moment that message arrives — no clock is ever sent.
+- Each player checks their own answer and tells the host 「I was right」. The
+  host counts the points and broadcasts them, so every screen agrees.
+- **Host leaves mid-round**: the next host takes over as referee. A round whose
+  result was never broadcast is **restarted** with a fresh countdown.
+- **Ranking**: most points; **ties share the same rank** (1位・2位・2位・4位).
 
 ## タイムアタック
 - Endless questions at your own pace until the time runs out. The host sends a

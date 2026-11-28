@@ -106,6 +106,12 @@ let versusActive = false;
 // 対戦で自分の番が終わったか (全問終わり か 時間切れ)。
 // true の間は入力もショートカットも受け付けない。
 let versusDone = false;
+// 早押しか。早押しだけはソロと答え合わせの流れがちがう:
+//   ・自分で答え合わせはするが、点数も記録も答えの表示もしない
+//     (誰が勝ったかを決めるのは審判 = ホスト)
+//   ・次の問題に進めるのは自分ではなくホスト
+//   ・スキップが無い
+let versusQuiz = false;
 
 // ===== 共通の関数 =====
 
@@ -747,6 +753,16 @@ function goNextQuestion() {
 }
 
 function checkCurrent() {
+    // 早押しは答え合わせだけして、合っていたら審判に知らせる。
+    // 点を付けるのも答えを出すのも、審判の返事 (showQuizAnswer) を待つ。
+    if (versusQuiz) {
+        if (checkQuizAnswer()) {
+            lockVersusGame();   // 自分はもう打てない。返事待ち
+            onQuizCorrect();    // versus.js
+        }
+        return;
+    }
+
     if (isKanjiMode()) {
         checkKanji();
     } else {
@@ -755,8 +771,8 @@ function checkCurrent() {
 }
 
 function onSkipButtonClick() {
-    if (versusDone) {
-        return;   // 対戦で自分の番が終わっている
+    if (versusDone || versusQuiz) {
+        return;   // 対戦で自分の番が終わっている / 早押しにスキップは無い
     }
     if (waitingForNext) {
         goNextQuestion();
@@ -969,7 +985,8 @@ document.addEventListener("keydown", function (event) {
     // preventDefault でブラウザのダウンロード画面を開かせない。
     if (mod && key === "j") {
         event.preventDefault();
-        if (!inReview() && !waitingForNext) {
+        // 早押しにスキップは無いので、押しても何も起きない。
+        if (!inReview() && !waitingForNext && !versusQuiz) {
             doSkip();
         }
         return;
@@ -1037,6 +1054,90 @@ function lockVersusGame() {
 function clearVersusGame() {
     versusActive = false;
     versusDone = false;
+    versusQuiz = false;
+}
+
+// ===== 早押し =====
+// 進行役はホスト。この4つを versus.js から呼んでもらう。
+
+// 早押しのゲームを始める。最初の合図 (showQuizRound) が来るまでは打てない。
+function startVersusQuiz(questions, mode) {
+    versusQuiz = true;
+    startVersusGame(questions, mode);
+    lockVersusGame();
+}
+
+// 第 n 問を出す。ホストの合図で全員いっせいに呼ばれる。
+function showQuizRound(n) {
+    index = n;
+    versusDone = false;
+    waitingForNext = false;
+
+    if (isKanjiMode()) {
+        showKanji();
+        focusFirstRow();
+    } else {
+        showWord();
+        answer.focus();
+    }
+
+    // showWord / showKanji が わからない を出し直すので、ここで隠す
+    navParts().skipCell.hidden = true;
+    updateNavButtons();
+}
+
+// 早押しの答え合わせ。合っていれば true を返すだけ。
+// 点も記録も答えの表示もしない (勝ったかどうかはまだ分からない)。
+// まちがいは今までどおり知らせて、そのまま打ち直せる。
+function checkQuizAnswer() {
+    const item = currentList()[index];
+
+    if (!isKanjiMode()) {
+        if (matchesReading(item.readings, answer.value)) {
+            setFeedback(result, "正解 !", "ok");
+            return true;
+        }
+        setFeedback(result, "ちがいます", "ng");
+        return false;
+    }
+
+    const onOk = isReadingCorrect(item.on, onAnswer);
+    const kunOk = isReadingCorrect(item.kun, kunAnswer);
+
+    if (onOk && kunOk) {
+        setFeedback(kanjiResult, "正解 !", "ok");
+        return true;
+    }
+
+    const wrong = [];
+    if (!onOk) {
+        wrong.push("音読み");
+    }
+    if (!kunOk) {
+        wrong.push("訓読み");
+    }
+    setFeedback(kanjiResult, wrong.join("と") + "がちがいます", "ng");
+    return false;
+}
+
+// 1問の決着がついた。審判が決めた文を出して、読みと意味を見せ、入力を止める。
+// iWon = 自分が点を取ったか。振り返りの ✓ / ✕ はこれで決まる。
+function showQuizAnswer(message, iWon) {
+    const item = currentList()[index];
+    const outcome = iWon ? "ok" : "skip";
+
+    if (isKanjiMode()) {
+        record(item, outcome, { on: onAnswer.value, kun: kunAnswer.value },
+               { onOk: iWon, kunOk: iWon });
+        setFeedback(kanjiResult, message, outcome);
+        fillKanjiReveal(item, iWon, iWon);
+    } else {
+        record(item, outcome, { answer: answer.value }, { ok: iWon });
+        setFeedback(result, message, outcome);
+        fillWordReveal(item, iWon);
+    }
+
+    lockVersusGame();
 }
 
 // 答えたことを対戦の相手に知らせる。各モードの答え合わせの最後で呼ぶ。

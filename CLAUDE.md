@@ -253,9 +253,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
 Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
 feature. Step 1 is the Supabase connection, the ☰ menu, the ホスト / 参加
 screens, room codes, the lobby, host migration and the 3-2-1 countdown.
-**レース (step 2) and タイムアタック (step 3) are built on top of it — see the
-next two sections.** 早押し is not: `missingSetting()` refuses it on the host's
-settings screen, and its button is labelled 「(準備中)」.
+**All three game types are built on top of it** — レース (step 2),
+タイムアタック (step 3) and 早押し (step 4), one section each below.
+Nothing is refused on the host's settings screen any more.
 
 - `config.js` holds `supabaseConfig = { url, anonKey }`. The anon key is meant to
   be public, so it is committed and served. **Never put `service_role` there.**
@@ -474,6 +474,66 @@ settings screen, and its button is labelled 「(準備中)」.
 - 前へ・スキップ・✕ / Esc・観戦・ホストが抜けたとき・もう一度 は
   **レースと同じコードがそのまま動く**。足していない。
 
+## Done: 対戦 ステップ4 (早押し) — versus.js の下のほう + script.js
+
+レース / タイムアタックとちがい、**全員が同じ1問を同時に見る**。進行役は
+ホストで、ホストが審判も兼ねる。画面も CSS も増えていない (HUD の時計が
+「1問の残り時間」、バーが「点数」になるだけ)。
+
+### 合図は3つ増えるだけ
+- `round` … ホスト「第n問、いま始め」+ そのときの点数。**受け取った瞬間が
+  合図**で、そこから `performance.now()` で数える。時刻は相変わらず送らない。
+- `claim` … 出場者「合ってました」。**ホストに届いた順がそのまま早押しの順**。
+- `result` … ホスト「この回は○○の勝ち (or 時間切れ)」+ 全員の点数。
+- **点数を数えるのはホストだけ**。各自で数えると、claim の届く順が人によって
+  ちがうので画面ごとに点数が食いちがう。`round` と `result` が点数を持ち回るので、
+  ホストが変わっても、途中から見ている人も同じ点数になる。
+- `progress` は早押しでは**使わない**。`sendProgress()` が `isQuiz()` で早々に
+  返る — 自己申告の 0点 を流すと、ホストが配った点数を上書きしてしまう。
+
+### 1回ぶんの流れ
+`hostStartRound(n)` → `round` → 全員 `beginRound()` (時計を始め、`showQuizRound(n)`)
+→ 誰かが正解 → `claim` → ホストの `takeClaim()` → `hostDecideRound()` → `result`
+→ 全員 `takeRoundResult()` (答えを見せる) → ホストが2秒待って次の回。
+時間切れは `roundTick()` がホストの側で見つけて `hostDecideRound(null)`。
+- **2通目以降の claim は `quizOver` で落ちる**。1回につき必ず1点。
+- `n` が問題数に届いたら、その `round` がそのまま「ぜんぶ終わり」の合図になる。
+
+### 気をつけたところ
+- **カウントダウン中に1問目が来ることがある**。`start` の届く時間は人によって
+  少しちがうので、自分の 3・2・1 が終わる前にホストの `round` が来る。
+  `quizReady` が false の間は `pendingRound` に預けて、ゲーム画面に入った
+  ところで出す。これが無いと、その人だけ画面が止まる。
+- **審判の交代** (`takeOverAsReferee`) は `onPresenceSync` から、
+  「ホストでなかった → ホストになった」**その瞬間だけ**呼ぶ (`wasHost`)。
+  sync のたびに呼ぶと同じ問題を何度も配ってしまう。結果が出ていない回は
+  **同じ回をやり直す** (前のホストがいつ始めたかは分からないので残り時間を
+  引きつげない)。出場していない人 (観戦) は審判にならない。
+- **窓を閉じられると presence が気づくのに時間がかかる**。退出 / ✕ は
+  `channel.unsubscribe()` を通るので即座だが、タブを閉じた・ページを
+  捨てた場合は Supabase が落ちたと見なすまで **30秒ほど**かかる。その間
+  早押しは進行役がいないので止まって見える (実測 33秒で交代して再開した)。
+  レース / タイムアタックは各自の時計で動くので、ここだけの話。
+- ソロの `checkWord` / `checkKanji` は**使わない**。点も記録も答えの表示も
+  するので早押しには合わない。`checkQuizAnswer()` が合否だけを返し、
+  `showQuizAnswer()` が審判の返事で答えを出す。`record()` の ✓ は
+  「自分が点を取った回」。
+- `versusQuiz` (script.js) が立っている間は わからない を隠し、Ctrl+J も効かない。
+  答えを見せている間は `lockVersusGame()` の `versusDone` で Enter も止まる
+  (次に進めるのはホストだけ)。
+
+### 画面まわりの分かれ目
+- `drawBars` … レースだけが「どこまで進んだか」。タイムアタックと早押しは
+  `topCorrect()` で先頭の人を 100% にした点数くらべ (`byScore`)。
+  「完了」のふだが出るのもレースだけ。
+- `drawRanking` … 早押しは**同点なら同じ順位** (1位・2位・2位・4位)。単位も
+  「点」。レース / タイムアタックは同点でも必ず差が付くのでそのまま並び順、
+  単位は「問」。
+- `showTime` … 赤くなるのは、早押しは残り3秒から (1問 10〜15秒しか無いので
+  10秒では最初から赤い)、他は残り10秒から。
+- `hudNote` … 早押しの「○○ が正解！」はここ。観戦の人 (ゲームの途中で来た人を
+  ふくむ) には、誰が取ったかを知る手だてがこれしかない。
+
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
@@ -504,11 +564,11 @@ settings screen, and its button is labelled 「(準備中)」.
   saved progress are still unbuilt.
 
 ## Planned
-- 対戦 (multiplayer) **step 4**: the last game type, 早押し. `MULTIPLAYER.md`
-  specs it. It needs something レース and タイムアタック did not: one shared
-  question at a time, a per-question countdown, and the host deciding who
-  answered first by the order the answers reach it. None of the own-pace code
-  (progress bars, elapsed time, finish handling) carries over to it.
+- 対戦 (multiplayer) is **complete** — all three game types are built.
+  What is left is polish, not features: a late joiner's scoreboard is empty
+  until the next 早押し round broadcast, and a host who closes their window
+  (rather than pressing 退出) stalls a 早押し round for ~30s until Supabase
+  presence notices. Both are described in the 対戦 sections above.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.

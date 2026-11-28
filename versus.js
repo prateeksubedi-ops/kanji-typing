@@ -339,11 +339,6 @@ function missingSetting() {
     if (!pickedType) {
         return "ゲームの種類を選んでください";
     }
-    // 作ってあるのは レース と タイムアタック。早押し を選んだ人はここで止める
-    // (部屋を作れてしまうと、スタートを押した時点で何も起きなくなる)。
-    if (pickedType === "早押し") {
-        return "早押し はまだ作っていません。今は レース と タイムアタック が遊べます";
-    }
     if (!pickedMode) {
         return "モードを選んでください";
     }
@@ -473,6 +468,23 @@ function connectRoom(code, asHost) {
     // 誰かが1問答えるたびに来る「今ここまで進んだ」の知らせ。
     channel.on("broadcast", { event: "progress" }, function (message) {
         takeProgress(message.payload);
+    });
+
+    // ===== ここから下の3つは早押しだけで使う =====
+
+    // ホスト (審判) の「第n問、いま始め」。
+    channel.on("broadcast", { event: "round" }, function (message) {
+        beginRound(message.payload);
+    });
+
+    // 出場者の「合ってました」。ホストに届いた順がそのまま早押しの順になる。
+    channel.on("broadcast", { event: "claim" }, function (message) {
+        takeClaim(message.payload);
+    });
+
+    // ホスト (審判) の「この回は○○の勝ち」。点数も一緒に入っている。
+    channel.on("broadcast", { event: "result" }, function (message) {
+        takeRoundResult(message.payload);
     });
 
     // ホストの「もう一度」。全員でロビーに戻る。
@@ -665,6 +677,7 @@ function leaveRoom() {
     hostId = null;
     myOrder = 0;
     trackedAsHost = false;
+    wasHost = false;
 }
 
 // ===== Presence: 誰がいるか =====
@@ -733,6 +746,14 @@ function onPresenceSync() {
     if (isHost() && !trackedAsHost) {
         trackPresence();
     }
+
+    // 早押しの進行役 (審判) の引きつぎ。
+    // 「ホストでなかった → ホストになった」この瞬間だけ動かす。
+    // sync のたびに動かすと、同じ問題を何度も配ってしまう。
+    if (isHost() && !wasHost) {
+        takeOverAsReferee();
+    }
+    wasHost = isHost();
 
     updateLobby();
     updateHud();
@@ -810,11 +831,6 @@ lobbyStartBtn.addEventListener("click", function () {
     if (!isHost() || onlinePlayers().length < MIN_PLAYERS || watchingGame()) {
         return;
     }
-    if (roomSettings.type === "早押し") {
-        lobbyNote.textContent = "このゲームの種類はまだ作っていません";
-        return;
-    }
-
     const questions = pickQuestions();
     if (questions.length === 0) {
         lobbyNote.textContent = "このレベルの問題データがありません";
@@ -890,6 +906,7 @@ function stopCountdown() {
 //  レース (ステップ2) と タイムアタック (ステップ3)
 //
 //  全員が「同じ問題・同じ順番」を、自分のペースで解く。
+//  (早押しだけは流れがちがう。このファイルのいちばん下を見ること。)
 //
 //  ちがうのは4つだけ。あとは全部同じコードが動く:
 //    ・問題数     レースは 10〜80問、タイムアタックは 300問 (足りなければ全部)
@@ -958,6 +975,10 @@ function gameType() {
 
 function isTimeAttack() {
     return gameType() === "タイムアタック";
+}
+
+function isQuiz() {
+    return gameType() === "早押し";
 }
 
 // ホストが presence に出す「今ゲーム中」。自分が知っていることだけで決める。
@@ -1029,6 +1050,16 @@ function beginGame(data) {
         return p.id === myId;
     });
 
+    if (isQuiz()) {
+        resetQuizState();
+        // 出場者全員を 0点 で並べておく。1問目の前から人数が見える。
+        const scores = {};
+        raceParticipants.forEach(function (p) {
+            scores[p.id] = { name: p.name, points: 0 };
+        });
+        applyScores(scores);
+    }
+
     if (isHost()) {
         trackPresence();     // playing: true を presence に入れる
     }
@@ -1055,14 +1086,20 @@ function startRace(questions) {
     }
 
     raceStart = performance.now();
-    raceClock = setInterval(raceTick, RACE_TICK);
 
-    if (iPlay) {
-        startVersusGame(questions, raceMode);   // script.js: ゲーム画面に入る
-        sendProgress();                         // 0点のバーを出しておく
+    // 早押しの時計は「1問ごと」なので、全体の時計は動かさない。
+    if (isQuiz()) {
+        startQuiz(questions);
+    } else {
+        raceClock = setInterval(raceTick, RACE_TICK);
+
+        if (iPlay) {
+            startVersusGame(questions, raceMode);   // script.js: ゲーム画面に入る
+            sendProgress();                         // 0点のバーを出しておく
+        }
+        raceTick();
     }
 
-    raceTick();
     updateLobby();
     updateHud();
 }
@@ -1089,13 +1126,15 @@ function stopRaceClock() {
     }
 }
 
-// 90 → 「1:30」、5 → 「0:05」。のこり10秒を切ったら赤にする。
+// 90 → 「1:30」、5 → 「0:05」。のこりが少なくなったら赤にする。
+// 早押しは1問 10〜15秒しかないので、10秒で赤くすると最初から赤い。
 function showTime(sec) {
     const minutes = Math.floor(sec / 60);
     const rest = sec % 60;
+    const lowAt = isQuiz() ? 3 : 10;
 
     versusTimer.textContent = minutes + ":" + (rest < 10 ? "0" + rest : rest);
-    versusTimer.className = sec <= 10 ? "low" : "";
+    versusTimer.className = sec <= lowAt ? "low" : "";
 }
 
 // ===== 自分の進みぐあいを送る =====
@@ -1137,7 +1176,9 @@ function markFinished(ms) {
 }
 
 function sendProgress() {
-    if (!channel || !iPlay) {
+    // 早押しの点数はホストが数えて result で配る。
+    // ここで自己申告を流すと、せっかくの点数を 0 で上書きしてしまう。
+    if (!channel || !iPlay || isQuiz()) {
         return;
     }
 
@@ -1217,6 +1258,8 @@ function endRace(reason) {
     }
     raceOver = true;
     stopRaceClock();
+    stopRoundClock();     // 早押しの1問ごとの時計
+    clearGapTimer();      // 早押しの「次の問題まで2秒」
     stopCountdown();
 
     if (iPlay && !raceFinished) {
@@ -1260,6 +1303,11 @@ function updateHud() {
 }
 
 function hudNote() {
+    // 早押しの「○○ が正解！」はここに出す。
+    // 観戦の人には、誰が取ったかを知る手だてがこれしかない。
+    if (isQuiz() && quizNote) {
+        return quizNote;
+    }
     if (!iPlay) {
         return "観戦中。次のゲームから参加できます";
     }
@@ -1285,9 +1333,10 @@ function barPlayers() {
     });
 }
 
-// タイムアタックのバーの「いっぱい」。今いちばん正解している人の数。
-// 問題が終わらないゲームなので「全体の何割」が作れない。そのかわり
-// 先頭の人をいっぱいにして、そこまでの割合でバーを伸ばす。
+// タイムアタック / 早押しのバーの「いっぱい」。今いちばん取っている人の数。
+// どちらも「全体の何割まで進んだか」が作れない (タイムアタックは問題が
+// 終わらないし、早押しは全員が同じ1問を見ている)。そのかわり先頭の人を
+// いっぱいにして、そこまでの割合でバーを伸ばす。
 // 0 だと割り算ができないので、下は 1。
 function topCorrect() {
     let best = 1;
@@ -1304,8 +1353,9 @@ function topCorrect() {
 function drawBars() {
     versusBars.textContent = "";
 
-    const timeAttack = isTimeAttack();
-    const leader = timeAttack ? topCorrect() : 1;
+    // レースだけが「どこまで進んだか」。他の2つは点数くらべ。
+    const byScore = isTimeAttack() || isQuiz();
+    const leader = byScore ? topCorrect() : 1;
 
     barPlayers().forEach(function (p) {
         const pr = raceProgress[p.id] || {};
@@ -1327,15 +1377,15 @@ function drawBars() {
         name.className = "bar-name";
         name.textContent = p.id === myId ? "あなた" : p.name;
 
-        // バーはレースなら「どこまで進んだか」、タイムアタックなら
-        // 「先頭の人とくらべてどのくらい正解したか」。横の数字はどちらも正解数。
+        // バーはレースなら「どこまで進んだか」、他の2つなら
+        // 「先頭の人とくらべてどのくらい取ったか」。横の数字は正解数 (早押しは点)。
         const track = document.createElement("span");
         track.className = "bar-track";
 
         const fill = document.createElement("span");
         fill.className = "bar-fill";
         fill.style.width = Math.round(
-            (timeAttack ? correct / leader : done / total) * 100
+            (byScore ? correct / leader : done / total) * 100
         ) + "%";
         track.append(fill);
 
@@ -1345,10 +1395,11 @@ function drawBars() {
 
         row.append(name, track, scoreEl);
 
-        // タイムアタックに「完了」は無い (問題が終わらないゲームなので)。
+        // 「完了」が出るのはレースだけ。タイムアタックは問題が終わらないし、
+        // 早押しは全員が同じ1問を見ているので、先に終わる人がいない。
         if (!online) {
             row.append(makeBarTag("オフライン"));
-        } else if (pr.finished && !timeAttack) {
+        } else if (pr.finished && !byScore) {
             row.append(makeBarTag("完了"));
         }
 
@@ -1365,13 +1416,15 @@ function makeBarTag(text) {
 
 // ===== 順位 =====
 
-// 正解数の多い順。同点なら、
+// 正解数 (早押しは点数) の多い順。同点なら、
 //   レース           … 早く終わった人が上
 //   タイムアタック   … スキップの少ない人が上 (終わりが無いので時間でくらべられない)
+//   早押し           … 同じ順位。並べる順だけ id で決める (下の drawRanking)
 // それも同じなら id でくらべる (keyComesFirst = 並べ方の規則はここだけ)。
 // 全員が同じ規則で並べるので、どの画面でも順位は同じになる。
 function ranking() {
     const timeAttack = isTimeAttack();
+    const quiz = isQuiz();
 
     const rows = barPlayers().map(function (p) {
         const pr = raceProgress[p.id] || {};
@@ -1390,7 +1443,9 @@ function ranking() {
         if (a.correct !== b.correct) {
             return b.correct - a.correct;
         }
-        if (timeAttack) {
+        if (quiz) {
+            // 同点はほんとうに同点。下の keyComesFirst は並べる順だけを決める。
+        } else if (timeAttack) {
             if (a.skipped !== b.skipped) {
                 return a.skipped - b.skipped;
             }
@@ -1409,9 +1464,14 @@ function showRanking(reason) {
     progress.hidden = true;
 
     // タイムアタックは必ず「時間切れ」で終わる (checkGameOver 参照)。
-    raceReasonEl.textContent = reason === "時間切れ"
-        ? "時間切れ！"
-        : "全員おわり！";
+    // 早押しは必ず最後の問題まで行って終わる。
+    if (reason === "時間切れ") {
+        raceReasonEl.textContent = "時間切れ！";
+    } else if (reason === "全問おわり") {
+        raceReasonEl.textContent = "全問おわり！";
+    } else {
+        raceReasonEl.textContent = "全員おわり！";
+    }
 
     drawRanking();
     drawReview();
@@ -1424,7 +1484,18 @@ function showRanking(reason) {
 function drawRanking() {
     rankList.textContent = "";
 
+    const quiz = isQuiz();
+    let shown = 1;        // いま出している順位の数字
+    let lastScore = null;
+
     ranking().forEach(function (r, i) {
+        // 早押しは同点なら同じ順位 (1位・2位・2位・4位)。
+        // レース と タイムアタックは同点でも必ず差が付くので、そのまま並び順。
+        if (!quiz || r.correct !== lastScore) {
+            shown = i + 1;
+            lastScore = r.correct;
+        }
+
         const row = document.createElement("div");
         row.className = "rank-row";
         if (r.id === myId) {
@@ -1434,9 +1505,9 @@ function drawRanking() {
             row.classList.add("offline");
         }
 
-        const place = document.createElement("span");
-        place.className = "rank-place";
-        place.textContent = (i + 1) + "位";
+        const placeEl = document.createElement("span");
+        placeEl.className = "rank-place";
+        placeEl.textContent = shown + "位";
 
         const name = document.createElement("span");
         name.className = "rank-name";
@@ -1444,9 +1515,9 @@ function drawRanking() {
 
         const scoreEl = document.createElement("span");
         scoreEl.className = "rank-score";
-        scoreEl.textContent = r.correct + "問";
+        scoreEl.textContent = r.correct + (quiz ? "点" : "問");
 
-        row.append(place, name, scoreEl);
+        row.append(placeEl, name, scoreEl);
         rankList.append(row);
     });
 }
@@ -1508,11 +1579,307 @@ againBtn.addEventListener("click", function () {
     channel.send({ type: "broadcast", event: "again", payload: {} });
 });
 
+// ===========================================================
+//  早押し (対戦 ステップ4)
+//
+//  レース / タイムアタックとちがって、全員が「同じ1問」を同時に見る。
+//  進行役はホストで、ホストが審判も兼ねる。増える合図はこの3つだけ:
+//
+//    round  … ホスト「第n問、いま始め」+ そのときの点数
+//    claim  … 出場者「合ってました」。ホストに届いた順が早押しの順になる
+//    result … ホスト「この回は○○の勝ち (or 時間切れ)」+ 全員の点数
+//
+//  時計の考え方はレースと同じで、時刻そのものは送らない。
+//  「round が届いた瞬間」が合図で、そこから performance.now() で数える。
+//
+//  点数を数えるのはホストだけ。各自で数えると、claim の届く順が人によって
+//  ちがうので、画面ごとに点数が食いちがう。round と result が点数を
+//  持ち回るので、ホストが変わっても、途中から見ている人も同じ点数になる。
+// ===========================================================
+
+const QUIZ_GAP = 2000;     // 答えを見せてから次の問題までの時間 (ミリ秒)
+
+let quizRound = -1;        // いま何問目か (-1 = まだ1問目が来ていない)
+let quizOver = false;      // この回の決着がついたか
+let quizNote = "";         // HUD に出す一行 (「○○ が正解！」など)
+let quizScores = {};       // id → { name, points }。ホストが数えて配る
+let quizReady = false;     // ゲーム画面の用意ができたか (下の pendingRound 参照)
+let pendingRound = null;   // 用意ができる前に届いてしまった round
+let roundStart = 0;        // この回が始まった時刻 (performance.now())
+let roundClock = null;     // 1問の残り時間を数えるタイマー
+let gapTimer = null;       // ホストが次の問題を出すまでの待ち
+let wasHost = false;       // 前回の sync で自分がホストだったか (交代の見分け)
+
+function resetQuizState() {
+    stopRoundClock();
+    clearGapTimer();
+
+    quizRound = -1;
+    quizOver = false;
+    quizNote = "";
+    quizScores = {};
+    quizReady = false;
+    pendingRound = null;
+}
+
+// 点数が届いた。ホストが数えたものが本物なので、そのまま受け取る。
+// バーと順位は raceProgress を見るので、点数をそこに写しておく
+// (こうすると drawBars も ranking もレースのまま動く)。
+function applyScores(scores) {
+    if (!scores) {
+        return;
+    }
+    quizScores = scores;
+
+    Object.keys(scores).forEach(function (id) {
+        raceProgress[id] = {
+            name: scores[id].name,
+            correct: scores[id].points,
+            skipped: 0,
+            done: 0,
+            total: 0,
+            finished: false,
+            elapsed: null
+        };
+    });
+    updateHud();
+}
+
+// ===== ゲームのはじめ =====
+
+function startQuiz(questions) {
+    quizReady = true;
+
+    if (iPlay) {
+        startVersusQuiz(questions, raceMode);   // script.js: ゲーム画面に入る
+
+        // カウントダウン中に1問目の合図が来ていたら、ここで出す。
+        if (pendingRound) {
+            const waiting = pendingRound;
+            pendingRound = null;
+            beginRound(waiting);
+        }
+    }
+
+    if (isHost()) {
+        hostStartRound(0);
+    }
+}
+
+// ===== 1問ぶんの進行 =====
+
+// ホスト (審判): 第 n 問を出す。
+// n が問題数に届いたら、それが「ぜんぶ終わり」の合図になる。
+function hostStartRound(n) {
+    if (!channel || !isHost() || !gameOn || raceOver) {
+        return;
+    }
+    clearGapTimer();
+
+    channel.send({
+        type: "broadcast",
+        event: "round",
+        payload: { round: n, scores: quizScores }
+    });
+}
+
+// 全員: 「第n問、いま始め」が届いた。
+function beginRound(data) {
+    if (!data) {
+        return;
+    }
+
+    // ゲームの途中で入ってきた人 (start を受け取っていない人) は、
+    // 問題も問題数も持っていない。点数と一行の知らせだけ受け取って見ている。
+    quizNote = "";
+    applyScores(data.scores);
+    if (!gameOn || raceOver) {
+        return;
+    }
+
+    // 出場者は、カウントダウンが終わってゲーム画面に入るまで待つ。
+    // start の届く時間は人によって少しちがうので、自分のカウントダウンが
+    // 終わる前に1問目の合図が来ることがある。
+    if (iPlay && !quizReady) {
+        pendingRound = data;
+        return;
+    }
+
+    // 最後の問題まで終わった。
+    if (data.round >= raceTotal) {
+        endRace("全問おわり");
+        return;
+    }
+
+    quizRound = data.round;
+    quizOver = false;
+    quizNote = "";
+    roundStart = performance.now();
+    startRoundClock();
+
+    if (iPlay) {
+        showQuizRound(quizRound);   // script.js
+    }
+    updateHud();
+}
+
+function startRoundClock() {
+    stopRoundClock();
+    roundClock = setInterval(roundTick, RACE_TICK);
+    roundTick();
+}
+
+function stopRoundClock() {
+    if (roundClock) {
+        clearInterval(roundClock);
+        roundClock = null;
+    }
+}
+
+function clearGapTimer() {
+    if (gapTimer) {
+        clearTimeout(gapTimer);
+        gapTimer = null;
+    }
+}
+
+function roundTick() {
+    if (!gameOn || raceOver) {
+        stopRoundClock();
+        return;
+    }
+
+    const leftMs = raceSeconds * 1000 - (performance.now() - roundStart);
+    showTime(leftMs > 0 ? Math.ceil(leftMs / 1000) : 0);
+
+    if (leftMs > 0 || quizOver) {
+        return;
+    }
+
+    // 時間切れ。数え終わったら止めて、審判の返事を待つ。
+    // 「誰も正解しなかった」と決められるのはホストだけ。
+    stopRoundClock();
+    if (isHost()) {
+        hostDecideRound(null);
+    }
+}
+
+// 出場者: 自分の答えが合っていた (script.js から)。審判に知らせる。
+// 勝ったかどうかはまだ分からない。先に誰かの claim が届いていれば負け。
+function onQuizCorrect() {
+    if (!channel || !gameOn || raceOver || quizOver || !iPlay) {
+        return;
+    }
+
+    channel.send({
+        type: "broadcast",
+        event: "claim",
+        payload: { round: quizRound, id: myId, name: myName }
+    });
+}
+
+// ホスト (審判): 「合ってました」が届いた。
+// いちばん先に届いた1通だけが勝ち。2通目からは quizOver で落ちる。
+function takeClaim(p) {
+    if (!isHost() || !gameOn || raceOver || quizOver) {
+        return;
+    }
+    if (!p || p.round !== quizRound) {
+        return;    // 前の問題の分が遅れて届いた
+    }
+    hostDecideRound(p);
+}
+
+// ホスト (審判): この回の決着を全員に配る。winner が null なら時間切れ。
+function hostDecideRound(winner) {
+    if (!channel || !isHost() || quizOver) {
+        return;
+    }
+    quizOver = true;   // 2通目以降の claim はここで止まる
+
+    if (winner && quizScores[winner.id]) {
+        quizScores[winner.id].points = quizScores[winner.id].points + 1;
+    }
+
+    channel.send({
+        type: "broadcast",
+        event: "result",
+        payload: {
+            round: quizRound,
+            winnerName: winner ? winner.name : null,
+            winnerId: winner ? winner.id : null,
+            scores: quizScores
+        }
+    });
+}
+
+// 全員: この回の決着が届いた。
+function takeRoundResult(r) {
+    if (!r) {
+        return;
+    }
+
+    // 誰が取ったかは、ゲームの途中で入ってきた人にも見せる (HUD の一行)。
+    quizNote = r.winnerName
+        ? r.winnerName + " が正解！"
+        : "時間切れ。だれも正解しませんでした";
+    applyScores(r.scores);
+
+    if (!gameOn || raceOver || r.round !== quizRound) {
+        return;    // 見ているだけの人 / 古い回の結果
+    }
+
+    quizOver = true;
+    stopRoundClock();
+    showTime(0);
+
+    if (iPlay) {
+        showQuizAnswer(quizNote, r.winnerId === myId);   // script.js
+    }
+    updateHud();
+
+    // 2秒みんなで答えを見てから、ホストが次の問題を出す。
+    if (isHost()) {
+        scheduleNextRound();
+    }
+}
+
+function scheduleNextRound() {
+    clearGapTimer();
+    gapTimer = setTimeout(function () {
+        gapTimer = null;
+        hostStartRound(quizRound + 1);
+    }, QUIZ_GAP);
+}
+
+// ===== 審判の交代 =====
+//
+// ホストが抜けると、次の人が自動でホストになる (レースと同じしくみ)。
+// 早押しは進行役がいないと止まってしまうので、新しいホストが続きを進める。
+// onPresenceSync から、自分が「ホストでなかった → ホストになった」ときだけ呼ぶ。
+function takeOverAsReferee() {
+    // 出場していない人 (ゲームの途中で来た人) がホストになるのは、
+    // 出場者が全員抜けたとき。そのときは進める相手がいない。
+    if (!isQuiz() || !gameOn || raceOver || !iPlay || !channel) {
+        return;
+    }
+
+    if (quizOver) {
+        // 結果は出ている。ふつうどおり2秒後に次の問題へ。
+        scheduleNextRound();
+    } else {
+        // 結果が出ていない問題は、同じ問題をやり直す。
+        // 前のホストがいつ始めたかは分からないので、残り時間は引きつげない。
+        hostStartRound(quizRound < 0 ? 0 : quizRound);
+    }
+}
+
 // ===== もう一度 / 片づけ =====
 
 // レースの状態を全部まっさらにする。部屋からは出ない。
 function resetRace() {
     stopRaceClock();
+    resetQuizState();
 
     gameOn = false;
     iPlay = false;
