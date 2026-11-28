@@ -174,6 +174,32 @@ function isHost() {
     return hostId !== null && hostId === myId;
 }
 
+// ===== 順番の決め方 (ここだけ) =====
+//
+// ふたりが同時に入ると、どちらも「今いる人の最大 + 1」を見るので、
+// 同じ番号になることがある。そのときは presence のキー (= id) が小さい方を先にする。
+// 全員がこの同じ規則で並べるので、どの画面でも順番もホストも必ず同じになる。
+// 下の「満員です」の数え方も同じ規則を使っている (enterRoom の ahead)。
+function keyComesFirst(idA, idB) {
+    return idA < idB;
+}
+
+// 番号が入っていない人が混ざっても並べ方が壊れないように。
+// (番号が無い = 後ろ、として扱う)
+function safeOrder(value) {
+    return typeof value === "number" ? value : Number.MAX_SAFE_INTEGER;
+}
+
+function comparePlayers(a, b) {
+    if (a.order !== b.order) {
+        return a.order - b.order;
+    }
+    if (a.id === b.id) {
+        return 0;
+    }
+    return keyComesFirst(a.id, b.id) ? -1 : 1;
+}
+
 function onlinePlayers() {
     return players.filter(function (p) {
         return p.online;
@@ -453,8 +479,10 @@ function finishProbe() {
     enterRoom(probeIsHost);
 }
 
-// presence の中身を全部取り出す。
-// presenceState() は { キー: [中身] } の形なので、中身だけ集める。
+// presence の中身を全部取り出す。presenceState() は { キー: [中身, ...] } の形。
+// ひとつのキーに中身が 2つ並ぶことがある (様子見の印と、本当に入ったあとの中身)。
+// そのときは「本当に入ったほう」を選ぶ。[0] を決め打ちで取ると、様子見の印が
+// 先に残っていた場合にその人がずっと一覧に出てこなくなる。
 function presenceMetas() {
     if (!channel) {
         return [];
@@ -464,10 +492,17 @@ function presenceMetas() {
     const list = [];
 
     Object.keys(state).forEach(function (key) {
-        const meta = state[key][0];
-        if (meta && meta.id) {
-            list.push(meta);
+        const metas = state[key].filter(function (m) {
+            return m && m.id;
+        });
+        if (metas.length === 0) {
+            return;
         }
+
+        const real = metas.find(function (m) {
+            return !m.joining;
+        });
+        list.push(real || metas[0]);
     });
     return list;
 }
@@ -519,10 +554,11 @@ function enterRoom(asHost) {
             return;
         }
 
-        // 同時に入ろうとしている人のうち、id が自分より前の人は「もう入った」
-        // ことにして数に入れる。こうしないと、2人が同時に入って 9人になりうる。
+        // 同時に入ろうとしている人のうち、キーが自分より前の人は「もう入った」
+        // ことにして数に入れる (keyComesFirst = 上の並べ方と同じ規則)。
+        // こうしないと、2人が同時に入って 9人になってしまう。
         const ahead = presenceMetas().filter(function (m) {
-            return m.joining && m.id < myId;
+            return m.joining && m.id !== myId && keyComesFirst(m.id, myId);
         }).length;
 
         if (others.length + ahead >= MAX_PLAYERS) {
@@ -614,10 +650,15 @@ function onPresenceSync() {
         const found = findPlayer(m.id);
         if (found) {
             found.name = m.name;
-            found.order = m.order;
+            found.order = safeOrder(m.order);
             found.online = true;
         } else {
-            players.push({ id: m.id, name: m.name, order: m.order, online: true });
+            players.push({
+                id: m.id,
+                name: m.name,
+                order: safeOrder(m.order),
+                online: true
+            });
         }
     });
 
@@ -628,13 +669,8 @@ function onPresenceSync() {
         });
     });
 
-    // 入った順にならべる。番号が同じなら id の順 (全員が同じ順になるように)。
-    players.sort(function (a, b) {
-        if (a.order !== b.order) {
-            return a.order - b.order;
-        }
-        return a.id < b.id ? -1 : 1;
-    });
+    // 入った順にならべる
+    players.sort(comparePlayers);
 
     // ホスト = オンラインの中で一番早く入った人。
     // 全員がこの同じ計算をするので、相談しなくてもホストが決まる。

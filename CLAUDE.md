@@ -303,9 +303,31 @@ countdown. After the countdown everyone lands on `#versus-game`, which shows
 - `finishProbe` runs on the first `sync`, with `SYNC_WAIT` (1200 ms) only as a
   fallback; the `probing` flag keeps it to once. The host probes too, which is
   how it detects a room-code collision.
-- Two clients probing at the same instant would both see the same room. The
-  `ahead` count in `enterRoom` breaks that tie by id, so they cannot both take
-  the 8th slot.
+- **`track()` replaces that key's meta, it does not append one** — verified
+  against the live project: after the real join the key carries exactly one
+  meta and nothing is still flagged `joining`. `presenceMetas()` still prefers
+  the non-`joining` meta per key rather than taking `[0]`, so that if this ever
+  changed, a player would not be hidden behind their own stale probe forever.
+- Verified with an adversarial probe (a held-open `joining` payload keyed to
+  sort first, carrying `order: -5`, a name and fake settings): it stays out of
+  the roster, the online count, the order numbering, the crown, the settings
+  and the DOM.
+
+### One rule for ties: `keyComesFirst`
+- Two people joining at the same moment both read the same room and compute the
+  same `max(order) + 1`, so **equal order numbers are normal, not a bug**. The
+  tie is broken by presence key, and that rule lives in exactly one place
+  (`keyComesFirst`), used by both `comparePlayers` (list order, and therefore
+  the crown) and the `ahead` count in `enterRoom`. If those two ever disagreed,
+  two clients could both believe they took the last slot.
+- `ahead` counts *other* probes keyed before yours as already in. So a probe
+  keyed after you is ignored (you join), and one keyed before you occupies the
+  slot (you get 「満員です」). Both directions are tested.
+- Equal orders also happen without a race: someone leaves and a later joiner
+  takes their number back. Two independent clients were checked to produce a
+  byte-identical online list and the same crown in that situation.
+- `safeOrder()` sorts a member with no `order` last, so a malformed payload can
+  never silently become host.
 - The 2–8 limit counts **online** players. An offline player's slot can be taken
   by a new joiner, because presence is all a joiner can see.
 - A player's roster only holds people it has *seen*, so someone who joins late
