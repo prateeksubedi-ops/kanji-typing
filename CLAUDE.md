@@ -509,11 +509,9 @@ Nothing is refused on the host's settings screen any more.
   sync のたびに呼ぶと同じ問題を何度も配ってしまう。結果が出ていない回は
   **同じ回をやり直す** (前のホストがいつ始めたかは分からないので残り時間を
   引きつげない)。出場していない人 (観戦) は審判にならない。
-- **窓を閉じられると presence が気づくのに時間がかかる**。退出 / ✕ は
-  `channel.unsubscribe()` を通るので即座だが、タブを閉じた・ページを
-  捨てた場合は Supabase が落ちたと見なすまで **30秒ほど**かかる。その間
-  早押しは進行役がいないので止まって見える (実測 33秒で交代して再開した)。
-  レース / タイムアタックは各自の時計で動くので、ここだけの話。
+- **窓を閉じられると presence が気づくのに時間がかかる**。Supabase が落ちたと
+  見なすまで **30秒ほど**かかり、その間 早押しは進行役がいないので止まって
+  見えた (実測 33秒)。これは下の「対戦 の立ち直り」で直した。
 - ソロの `checkWord` / `checkKanji` は**使わない**。点も記録も答えの表示も
   するので早押しには合わない。`checkQuizAnswer()` が合否だけを返し、
   `showQuizAnswer()` が審判の返事で答えを出す。`record()` の ✓ は
@@ -533,6 +531,68 @@ Nothing is refused on the host's settings screen any more.
   10秒では最初から赤い)、他は残り10秒から。
 - `hudNote` … 早押しの「○○ が正解！」はここ。観戦の人 (ゲームの途中で来た人を
   ふくむ) には、誰が取ったかを知る手だてがこれしかない。
+
+## Done: 対戦 の立ち直り (抜けた人・切れた人) — versus.js
+
+抜けた人を待って止まってしまう問題の直し。**画面も CSS も1つも増えていない。**
+足したのは broadcast 2つ (`leaving` / `beat`) と、それを読む関数だけ。
+
+### `leaving` — 「今から抜けます」(全モード共通)
+- `announceLeaving()` が `channel.send({ event: "leaving" })` と `channel.untrack()`
+  を流す。`pagehide` と `beforeunload` の両方に付けてあり (`leftAnnounced` で
+  流すのは1回だけ)、`unsubscribe()` からも通るので 退出 / ✕ / ☰ も同じ道。
+- **なぜ2つ流すのか**: `untrack()` は presence をその場で消す本筋、broadcast は
+  それが届かなかったときの保険。どちらも1フレームで送れるので、閉じる直前でも間に合う。
+- 受けた側は `goneIds` に id を足す。`presenceMetas()` がそこを読みとばすので、
+  **一覧の作り直し・ホストの決め直し・進行役の交代・終わりの判定が全部そのまま動く**
+  (`takeLeaving` は最後に `onPresenceSync()` を呼ぶだけ)。`goneIds` は消さない:
+  つなぎ直した人は新しい `myId` で入ってくるので、取り消す必要が無い。
+- 効き: 早押しの進行役の交代が **33秒 → 約0.1秒**。レース / タイムアタックも
+  閉じた窓が **約50ミリ秒**で「オフライン」になり、残った人が解き終わった時点で
+  ちゃんと「全員おわり」になる (前は抜けた人を30秒待っていた)。
+
+### `beat` — 心ぱく (早押しだけ)
+- 通信が切れた人は `leaving` を流せないので、こちらが保険。出場者は全員
+  `HEARTBEAT_MS` (2秒) ごとに `beat` を流し、`HEARTBEAT_DEAD` (6秒) 届かない人は
+  presence にまだ残っていても進行役えらびから外す。`HEARTBEAT_CHECK` (1秒) ごとに
+  見なおす。**レース / タイムアタックでは動かさない** (進行役がいらない)。
+- 進行役を決めるのは `refereeId()` 1か所だけ。ホストの決め方 (入った順が
+  いちばん早いオンラインの人) と**同じ規則で、「オンライン」を「心ぱくが届いて
+  いる」に変えたもの**。同じ番号のときは `keyComesFirst` (並べ方の規則はここだけ)。
+- **自分の心ぱくは自分で書きこまない。返ってきたものを数える** (`broadcast.self`)。
+  これが「進行役が2人にならない」しかけ: 返ってこない = 切れているのは自分、と
+  自分で分かるので `refereeId()` が null を返して**自分から手を引く**。
+  実測では、切れた側が 6.0秒で手を引き、別の人が 6.3秒で引きついだ
+  (= 2人になる瞬間が無い)。つながり直すと番号のいちばん小さい人に戻るので、
+  代わりをしていた人は `checkReferee` の下半分で手を引く。
+- `checkReferee()` が「なった / やめた」の**その瞬間だけ**動く唯一の場所。
+  心ぱくのタイマーと `onPresenceSync` の両方からここを通る (前の `wasHost` は廃止)。
+  `isHost()` のままなのは 王かん・スタート・もう一度・設定の配布で、1問ずつの
+  進行は全部 `isReferee()` に変えた。
+- HUD の一行が「通信が切れています。つなぎ直しています…」になるのも
+  `!beatAlive(myId)` から。切れている間は合図が何も来ない = HUD を書きかえる物も
+  無いので、`checkReferee()` の最後で `updateHud()` を呼んでいる (これが無いと
+  文が出ない。実際に出なかった)。
+
+### つなぎ直し
+- `channel.subscribe` の `SUBSCRIBED` は**つなぎ直しのたびにもう一度来る**。
+  前のコードはそこで `joining` の印を track し直していたので、つなぎ直した人が
+  全員の一覧から消えるところだった。`probing` で分け、2回目からは
+  `trackPresence()` (本当の payload) を出すようにした。
+- `CHANNEL_ERROR` / `TIMED_OUT` で `failConnect` するのは `connecting` の間だけ。
+  ゲーム中の一時的な切れで部屋から放り出さないため (Supabase が自分でつなぎ直す)。
+- 切れている間に過ぎた早押しの回は**取りもどさない**。つながった次の `round` から
+  戻る (実測、次の回で合流)。残り時間を引きつぐ手だてが無いので、これでいい。
+- 心ぱくが 6秒で気づくのに対し、**Supabase が自分で socket を捨ててつなぎ直すのは
+  30秒ほどかかる** (向こうの heartbeat の間ごう)。切れた本人の復帰はそれ待ち。
+  ただしその間もゲームは別の進行役で進んでいるので、止まるのは本人だけ。
+
+### ここを直すときに気をつけること
+- `goneIds` を読むのは `presenceMetas()` 1か所だけにしておくこと。
+  満員の数え方 (`enterRoom` の `ahead`) もそこを通っているので、別に数え直すと
+  2人が同時に最後の席を取れてしまう。
+- `beats` に自分の時刻を直接入れないこと。入れた瞬間に「切れているのは自分」が
+  分からなくなり、戻ってきたホストが2人目の進行役になる。
 
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
@@ -566,9 +626,8 @@ Nothing is refused on the host's settings screen any more.
 ## Planned
 - 対戦 (multiplayer) is **complete** — all three game types are built.
   What is left is polish, not features: a late joiner's scoreboard is empty
-  until the next 早押し round broadcast, and a host who closes their window
-  (rather than pressing 退出) stalls a 早押し round for ~30s until Supabase
-  presence notices. Both are described in the 対戦 sections above.
+  until the next 早押し round broadcast. A player who drops out (closed window,
+  lost connection) no longer stalls anything — see 対戦 の立ち直り above.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.

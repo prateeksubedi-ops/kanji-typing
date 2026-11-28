@@ -56,6 +56,14 @@ Chosen by the host before the room opens:
   was, and they are shown greyed out. They are not removed.
 - **Late joiners**: anyone can join the room at any time, but during a game they
   wait in the lobby and watch the live progress. They play from the next game.
+- **Leaving is announced.** Closing the window, reloading, pressing 退出 or
+  quitting with ✕ all send a 「抜けます」 message and drop the player's
+  presence. Without it, Supabase takes about 30 seconds to notice a closed
+  window, and everyone else waits for a player who is already gone.
+- **A dropped connection cannot announce anything.** So during 早押し — the
+  only mode that needs somebody to run the rounds — every player also sends a
+  heartbeat every 2 seconds. A player whose heartbeat has been missing for
+  6 seconds is treated as gone when choosing the referee.
 
 ## All game types
 - 前へ (the solo review-navigation button) is **disabled** in 対戦.
@@ -91,6 +99,12 @@ Chosen by the host before the room opens:
   host counts the points and broadcasts them, so every screen agrees.
 - **Host leaves mid-round**: the next host takes over as referee. A round whose
   result was never broadcast is **restarted** with a fresh countdown.
+- **Referee = the player with the earliest join order whose heartbeat is still
+  arriving.** Everyone works that out for themselves from the same heartbeats,
+  so there is never more than one referee: a player who stops hearing their own
+  heartbeat come back knows the broken connection is their own and stands down,
+  and when they reconnect the earliest join order wins again, so the stand-in
+  hands the rounds back.
 - **Ranking**: most points; **ties share the same rank** (1位・2位・2位・4位).
 
 ## タイムアタック

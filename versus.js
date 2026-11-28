@@ -7,9 +7,8 @@
 //
 //  部屋 = チャンネル "room-XXXX"。誰もいなくなれば部屋も消える。
 //
-//  ステップ2 で レース、ステップ3 で タイムアタック を足した
-//  (このファイルの下半分。2つは同じコードをほとんどそのまま使っている)。
-//  早押し はまだ作っていない。
+//  ステップ2 で レース、ステップ3 で タイムアタック、ステップ4 で 早押し を
+//  足した (このファイルの下半分。3つは同じコードをほとんどそのまま使っている)。
 // ===========================================================
 
 const MIN_PLAYERS = 2;
@@ -22,6 +21,13 @@ const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 // subscribe した直後に Supabase が全員ぶんの presence を送ってくるので、
 // それが届くのを待ってから 満員です などを判断する。
 const SYNC_WAIT = 1200;
+
+// 早押しの「心ぱく」(heartbeat)。進行役がまだ生きているかを確かめるのに使う。
+// 出場者は全員 HEARTBEAT_MS ごとに合図を流し、HEARTBEAT_DEAD のあいだ
+// 届かなかった人は、presence にまだ残っていても「もういない」とみなす。
+const HEARTBEAT_MS = 2000;
+const HEARTBEAT_DEAD = 6000;
+const HEARTBEAT_CHECK = 1000;   // 進行役を見なおす間ごう
 
 // ===== 画面と部品 =====
 const versusScreen = document.getElementById("versus");
@@ -114,6 +120,8 @@ let hostTries = 0;           // コードがぶつかったときの作り直し
 let syncTimer = null;
 let probing = false;         // まだ「様子を見ている」途中か (下の connectRoom 参照)
 let probeIsHost = false;     // その様子見が ホスト のものか 参加 のものか
+let goneIds = [];            // 「抜けます」と言ってきた人の id (下の announceLeaving)
+let leftAnnounced = false;   // 自分の「抜けます」をもう流したか
 let countdownTimer = null;
 let countdownDone = null;    // 3・2・1 が終わったときに動かす関数
 
@@ -448,6 +456,8 @@ function connectRoom(code, asHost) {
     hostId = null;
     roomSettings = asHost ? roomSettings : null;
     trackedAsHost = false;
+    goneIds = [];
+    leftAnnounced = false;
 
     channel = client.channel("room-" + code, {
         config: {
@@ -487,6 +497,19 @@ function connectRoom(code, asHost) {
         takeRoundResult(message.payload);
     });
 
+    // 誰かの「今から抜けます」。窓を閉じた・退出をおした人から来る。
+    // presence が気づくのを待たずに、すぐオフラインにする。
+    channel.on("broadcast", { event: "leaving" }, function (message) {
+        takeLeaving(message.payload);
+    });
+
+    // 早押しの「まだいます」。進行役えらびに使う (下の 心ぱく の節)。
+    channel.on("broadcast", { event: "beat" }, function (message) {
+        if (message.payload) {
+            noteBeat(message.payload.id);
+        }
+    });
+
     // ホストの「もう一度」。全員でロビーに戻る。
     channel.on("broadcast", { event: "again" }, function () {
         backToLobby();
@@ -497,17 +520,30 @@ function connectRoom(code, asHost) {
 
     channel.subscribe(function (status) {
         if (status === "SUBSCRIBED") {
-            // Supabase は track した人にしか部屋の中身を送ってこない。
-            // 「だまって見てから入るか決める」ができないので、まず joining の
-            // 印を付けて track し、中身が見えてから決める。joining が付いた人は
-            // onPresenceSync が読みとばすので、他の人の一覧には出てこない。
-            // = 9人目や、コードを打ちまちがえた人は、誰の画面にも現れない。
-            channel.track({ id: myId, joining: true });
+            if (probing) {
+                // Supabase は track した人にしか部屋の中身を送ってこない。
+                // 「だまって見てから入るか決める」ができないので、まず joining の
+                // 印を付けて track し、中身が見えてから決める。joining が付いた人は
+                // onPresenceSync が読みとばすので、他の人の一覧には出てこない。
+                // = 9人目や、コードを打ちまちがえた人は、誰の画面にも現れない。
+                channel.track({ id: myId, joining: true });
 
-            // ふつうは下の onPresenceSync がすぐ来るので、これは保険。
-            syncTimer = setTimeout(finishProbe, SYNC_WAIT);
+                // ふつうは下の onPresenceSync がすぐ来るので、これは保険。
+                syncTimer = setTimeout(finishProbe, SYNC_WAIT);
+            } else {
+                // 通信が切れて、つなぎ直せたとき。ここでもう一度 SUBSCRIBED が来る。
+                // 自分の presence は切れたときに消えているので、出し直す。
+                // (ここで joining の印を付け直すと、自分が全員の一覧から消える。)
+                trackPresence();
+            }
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            failConnect(asHost, "サーバーにつながりませんでした");
+            // 部屋に入る途中なら「つながりませんでした」。
+            // 入ったあとの切れは Supabase が自分でつなぎ直すので、待つ。
+            // 切れている間は自分の合図が自分に返ってこないので、
+            // HUD の一行がそれを知らせる (hudNote)。
+            if (connecting) {
+                failConnect(asHost, "サーバーにつながりませんでした");
+            }
         }
     });
 }
@@ -539,6 +575,11 @@ function presenceMetas() {
     const list = [];
 
     Object.keys(state).forEach(function (key) {
+        // 「抜けます」と言ってきた人は、presence から消えるのを待たずに外す。
+        if (goneIds.indexOf(key) >= 0) {
+            return;
+        }
+
         const metas = state[key].filter(function (m) {
             return m && m.id;
         });
@@ -650,12 +691,56 @@ function failConnect(asHost, message) {
     }
 }
 
+// ===== 抜けるときの知らせ =====
+//
+// 窓を閉じられると、Supabase が「もういない」と判断するまで 30秒ほどかかる。
+// その間ずっとオンラインに見えるので、早押しは進行役がいないまま止まり、
+// レース / タイムアタックは抜けた人を待ちつづけてしまう。
+// そこで、閉じる直前に自分から「抜けます」と流し、presence も自分で外す。
+// (untrack は presence をすぐ消す。broadcast はそれが届かなかったときの保険。)
+function announceLeaving() {
+    if (!channel || leftAnnounced) {
+        return;
+    }
+    leftAnnounced = true;
+
+    // 様子見の途中 (joining) の人は誰の一覧にも出ていないので、知らせる物も無い
+    if (probing) {
+        return;
+    }
+
+    channel.send({ type: "broadcast", event: "leaving", payload: { id: myId } });
+    channel.untrack();
+}
+
+// 閉じる・再読み込み・ほかのページへ。どちらが先に来ても、流すのは1回だけ。
+window.addEventListener("pagehide", announceLeaving);
+window.addEventListener("beforeunload", announceLeaving);
+
+// 誰かの「抜けます」が届いた。
+function takeLeaving(p) {
+    if (!p || !p.id || p.id === myId) {
+        return;
+    }
+    if (goneIds.indexOf(p.id) < 0) {
+        goneIds.push(p.id);
+    }
+    delete beats[p.id];
+
+    // あとは presence が変わったときとまったく同じ。一覧の作り直し・ホストの
+    // 決め直し・進行役の引きつぎ・終わりの判定が、全部そこに入っている。
+    if (!probing) {
+        onPresenceSync();
+    }
+}
+
 function unsubscribe() {
     if (syncTimer) {
         clearTimeout(syncTimer);
         syncTimer = null;
     }
     if (channel) {
+        announceLeaving();   // 退出 / ✕ でもここを通る
         channel.unsubscribe();
         if (vsClient) {
             vsClient.removeChannel(channel);
@@ -677,7 +762,7 @@ function leaveRoom() {
     hostId = null;
     myOrder = 0;
     trackedAsHost = false;
-    wasHost = false;
+    goneIds = [];
 }
 
 // ===== Presence: 誰がいるか =====
@@ -747,13 +832,10 @@ function onPresenceSync() {
         trackPresence();
     }
 
-    // 早押しの進行役 (審判) の引きつぎ。
-    // 「ホストでなかった → ホストになった」この瞬間だけ動かす。
-    // sync のたびに動かすと、同じ問題を何度も配ってしまう。
-    if (isHost() && !wasHost) {
-        takeOverAsReferee();
-    }
-    wasHost = isHost();
+    // 早押しの進行役 (審判) が入れ代わったか。
+    // 決めるのは checkReferee ひとつだけで、そこは「なった / やめた」
+    // その瞬間しか動かない (sync のたびに動かすと同じ問題を何度も配ってしまう)。
+    checkReferee();
 
     updateLobby();
     updateHud();
@@ -1260,6 +1342,7 @@ function endRace(reason) {
     stopRaceClock();
     stopRoundClock();     // 早押しの1問ごとの時計
     clearGapTimer();      // 早押しの「次の問題まで2秒」
+    stopHeartbeat();
     stopCountdown();
 
     if (iPlay && !raceFinished) {
@@ -1303,6 +1386,13 @@ function updateHud() {
 }
 
 function hudNote() {
+    // 自分の心ぱくが自分に返ってこない = 自分の通信が切れている。
+    // (broadcast は self: true なので、ふつうはすぐ返ってくる。)
+    // ほかの人の画面では、別の人が進行役を引きついで続いている。
+    if (isQuiz() && iPlay && quizReady && !raceOver && !beatAlive(myId)) {
+        return "通信が切れています。つなぎ直しています…";
+    }
+
     // 早押しの「○○ が正解！」はここに出す。
     // 観戦の人には、誰が取ったかを知る手だてがこれしかない。
     if (isQuiz() && quizNote) {
@@ -1607,12 +1697,16 @@ let quizReady = false;     // ゲーム画面の用意ができたか (下の pe
 let pendingRound = null;   // 用意ができる前に届いてしまった round
 let roundStart = 0;        // この回が始まった時刻 (performance.now())
 let roundClock = null;     // 1問の残り時間を数えるタイマー
-let gapTimer = null;       // ホストが次の問題を出すまでの待ち
-let wasHost = false;       // 前回の sync で自分がホストだったか (交代の見分け)
+let gapTimer = null;       // 進行役が次の問題を出すまでの待ち
+let beats = {};            // id → その人の心ぱくが最後に届いた時刻
+let beatTimer = null;      // 自分の心ぱくを流すタイマー
+let refCheckTimer = null;  // 進行役を見なおすタイマー
+let actingAsReferee = false;   // 今、自分が進行役をやっているか
 
 function resetQuizState() {
     stopRoundClock();
     clearGapTimer();
+    stopHeartbeat();
 
     quizRound = -1;
     quizOver = false;
@@ -1620,6 +1714,8 @@ function resetQuizState() {
     quizScores = {};
     quizReady = false;
     pendingRound = null;
+    beats = {};
+    actingAsReferee = false;
 }
 
 // 点数が届いた。ホストが数えたものが本物なので、そのまま受け取る。
@@ -1645,6 +1741,138 @@ function applyScores(scores) {
     updateHud();
 }
 
+// ===== 心ぱく (heartbeat) と 進行役えらび =====
+//
+// 早押しは進行役がいないと止まってしまう。窓を閉じた人が presence から
+// 消えるまで 30秒ほどかかるので、presence だけに頼ると、その間ずっと
+// 「いるはずの進行役」を待つことになる (実測 33秒)。
+//
+// そこで出場者は全員、2秒ごとに「まだいます」を流す。6秒とどかなかった人は、
+// presence にまだ残っていても、進行役えらびでは「もういない」とみなす。
+//
+// 進行役 = 心ぱくが届いている出場者のうち、いちばん早く部屋に入った人。
+// ホストの決め方 (入った順がいちばん早いオンラインの人) と同じ規則で、
+// 「オンライン」のところだけ心ぱくに変えたもの。全員がこの同じ計算をするので、
+// 相談しなくても進行役は1人に決まる。
+//
+// 自分の心ぱくも、自分で書きこまずに**返ってきたものを数える**
+// (broadcast は self: true なので、ふつうは数十ミリ秒で返ってくる)。
+// こうすると、自分の通信が切れたときに自分が真っ先に分かる:
+//   ・返ってこない = 自分が切れている → 自分は進行役をやめる
+//   ・向こうでは別の人が心ぱくを見て進行役を引きつぐ
+//   ・つながり直すと番号のいちばん小さい人に進行役がもどり、
+//     代わりをしていた人は手を引く (checkReferee の下半分)
+// → 進行役が2人になることはない。
+
+function beatAlive(id) {
+    const at = beats[id];
+    return typeof at === "number" && performance.now() - at < HEARTBEAT_DEAD;
+}
+
+function noteBeat(id) {
+    if (id) {
+        beats[id] = performance.now();
+    }
+}
+
+function sendBeat() {
+    if (!channel || !gameOn || raceOver || !iPlay) {
+        return;
+    }
+    channel.send({ type: "broadcast", event: "beat", payload: { id: myId } });
+}
+
+function startHeartbeat() {
+    stopHeartbeat();
+
+    // 始めた時点では全員いるものとして数えはじめる。
+    // (ここを空にすると、1回目の心ぱくが返ってくるまで誰も進行役になれない。)
+    beats = {};
+    raceParticipants.forEach(function (p) {
+        beats[p.id] = performance.now();
+    });
+
+    beatTimer = setInterval(sendBeat, HEARTBEAT_MS);
+    refCheckTimer = setInterval(checkReferee, HEARTBEAT_CHECK);
+    sendBeat();
+}
+
+function stopHeartbeat() {
+    if (beatTimer) {
+        clearInterval(beatTimer);
+        beatTimer = null;
+    }
+    if (refCheckTimer) {
+        clearInterval(refCheckTimer);
+        refCheckTimer = null;
+    }
+}
+
+// 今の進行役は誰か。早押し以外ではふだんのホスト。
+function refereeId() {
+    if (!isQuiz() || !gameOn) {
+        return hostId;
+    }
+
+    // 自分の心ぱくが自分に返ってこない = 切れているのは自分。
+    // 向こうでは別の人が引きついでいるので、自分は進行役をやめる。
+    // これが「止まっていたホストが戻ってきても進行役が2人にならない」
+    // ための1本目の守り (2本目は下の「番号のいちばん小さい人」)。
+    if (iPlay && !beatAlive(myId)) {
+        return null;
+    }
+
+    let best = null;
+
+    raceParticipants.forEach(function (p) {
+        if (!playerOnline(p.id) || !beatAlive(p.id)) {
+            return;
+        }
+
+        const found = findPlayer(p.id);
+        const order = found ? found.order : Number.MAX_SAFE_INTEGER;
+
+        // 番号が小さい人が先。同じなら id (keyComesFirst = 並べ方の規則はここだけ)
+        if (!best || order < best.order ||
+                (order === best.order && keyComesFirst(p.id, best.id))) {
+            best = { id: p.id, order: order };
+        }
+    });
+
+    // 出場していない人 (観戦) は心ぱくを流さないので、ここに来ると誰も
+    // 見つからない。その時はふだんのホストにまかせる (今までと同じ動き)。
+    return best ? best.id : hostId;
+}
+
+function isReferee() {
+    return refereeId() === myId;
+}
+
+// 進行役が入れ代わったかを見る。
+// 心ぱくが途切れたとき (上のタイマー) と、誰かが出入りしたとき
+// (onPresenceSync) の両方からここを通る。動くのは「なった / やめた」
+// その瞬間だけ — sync のたびに動かすと同じ問題を何度も配ってしまう。
+function checkReferee() {
+    if (!isQuiz() || !gameOn || raceOver || !iPlay) {
+        return;
+    }
+
+    const mine = isReferee();
+
+    if (mine && !actingAsReferee) {
+        actingAsReferee = true;
+        takeOverAsReferee();
+    } else if (!mine && actingAsReferee) {
+        // 進行役をゆずる。待っていた「次の問題」も取り消す。
+        actingAsReferee = false;
+        clearGapTimer();
+    }
+
+    // 通信が切れている間は合図が何も来ないので、HUD を書きかえる物も無い。
+    // この1秒ごとの見なおしが、そのときの「通信が切れています」を出す役もする。
+    updateHud();
+}
+
 // ===== ゲームのはじめ =====
 
 function startQuiz(questions) {
@@ -1652,6 +1880,7 @@ function startQuiz(questions) {
 
     if (iPlay) {
         startVersusQuiz(questions, raceMode);   // script.js: ゲーム画面に入る
+        startHeartbeat();
 
         // カウントダウン中に1問目の合図が来ていたら、ここで出す。
         if (pendingRound) {
@@ -1661,7 +1890,8 @@ function startQuiz(questions) {
         }
     }
 
-    if (isHost()) {
+    actingAsReferee = isReferee();
+    if (actingAsReferee) {
         hostStartRound(0);
     }
 }
@@ -1671,7 +1901,7 @@ function startQuiz(questions) {
 // ホスト (審判): 第 n 問を出す。
 // n が問題数に届いたら、それが「ぜんぶ終わり」の合図になる。
 function hostStartRound(n) {
-    if (!channel || !isHost() || !gameOn || raceOver) {
+    if (!channel || !isReferee() || !gameOn || raceOver) {
         return;
     }
     clearGapTimer();
@@ -1759,7 +1989,7 @@ function roundTick() {
     // 時間切れ。数え終わったら止めて、審判の返事を待つ。
     // 「誰も正解しなかった」と決められるのはホストだけ。
     stopRoundClock();
-    if (isHost()) {
+    if (isReferee()) {
         hostDecideRound(null);
     }
 }
@@ -1781,7 +2011,7 @@ function onQuizCorrect() {
 // ホスト (審判): 「合ってました」が届いた。
 // いちばん先に届いた1通だけが勝ち。2通目からは quizOver で落ちる。
 function takeClaim(p) {
-    if (!isHost() || !gameOn || raceOver || quizOver) {
+    if (!isReferee() || !gameOn || raceOver || quizOver) {
         return;
     }
     if (!p || p.round !== quizRound) {
@@ -1792,7 +2022,7 @@ function takeClaim(p) {
 
 // ホスト (審判): この回の決着を全員に配る。winner が null なら時間切れ。
 function hostDecideRound(winner) {
-    if (!channel || !isHost() || quizOver) {
+    if (!channel || !isReferee() || quizOver) {
         return;
     }
     quizOver = true;   // 2通目以降の claim はここで止まる
@@ -1838,8 +2068,8 @@ function takeRoundResult(r) {
     }
     updateHud();
 
-    // 2秒みんなで答えを見てから、ホストが次の問題を出す。
-    if (isHost()) {
+    // 2秒みんなで答えを見てから、進行役が次の問題を出す。
+    if (isReferee()) {
         scheduleNextRound();
     }
 }
@@ -1854,12 +2084,10 @@ function scheduleNextRound() {
 
 // ===== 審判の交代 =====
 //
-// ホストが抜けると、次の人が自動でホストになる (レースと同じしくみ)。
-// 早押しは進行役がいないと止まってしまうので、新しいホストが続きを進める。
-// onPresenceSync から、自分が「ホストでなかった → ホストになった」ときだけ呼ぶ。
+// 自分が進行役になった瞬間に、checkReferee から1回だけ呼ばれる。
+// 点数は round / result の合図で全員が持っているので、誰でも続きを進められる。
 function takeOverAsReferee() {
-    // 出場していない人 (ゲームの途中で来た人) がホストになるのは、
-    // 出場者が全員抜けたとき。そのときは進める相手がいない。
+    // 出場していない人 (ゲームの途中で来た人) は進行役にならない。
     if (!isQuiz() || !gameOn || raceOver || !iPlay || !channel) {
         return;
     }
