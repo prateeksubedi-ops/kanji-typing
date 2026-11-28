@@ -264,6 +264,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Supabase: not used yet; planned for accounts/progress later.
 
 ## Planned
+- 対戦 (multiplayer): spec'd in `MULTIPLAYER.md` — Supabase Realtime (Broadcast +
+  Presence) only, no DB tables and no login. Nothing built yet; read that file
+  before starting on it.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.
