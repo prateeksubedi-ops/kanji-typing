@@ -7,8 +7,9 @@
 //
 //  部屋 = チャンネル "room-XXXX"。誰もいなくなれば部屋も消える。
 //
-//  ステップ2 で レース を足した (このファイルの下半分)。
-//  早押し と タイムアタック はまだ作っていない。
+//  ステップ2 で レース、ステップ3 で タイムアタック を足した
+//  (このファイルの下半分。2つは同じコードをほとんどそのまま使っている)。
+//  早押し はまだ作っていない。
 // ===========================================================
 
 const MIN_PLAYERS = 2;
@@ -338,10 +339,10 @@ function missingSetting() {
     if (!pickedType) {
         return "ゲームの種類を選んでください";
     }
-    // 作ってあるのは レース だけ。他を選んだ人はここで止める
+    // 作ってあるのは レース と タイムアタック。早押し を選んだ人はここで止める
     // (部屋を作れてしまうと、スタートを押した時点で何も起きなくなる)。
-    if (pickedType !== "レース") {
-        return pickedType + " はまだ作っていません。今は レース だけ遊べます";
+    if (pickedType === "早押し") {
+        return "早押し はまだ作っていません。今は レース と タイムアタック が遊べます";
     }
     if (!pickedMode) {
         return "モードを選んでください";
@@ -809,7 +810,7 @@ lobbyStartBtn.addEventListener("click", function () {
     if (!isHost() || onlinePlayers().length < MIN_PLAYERS || watchingGame()) {
         return;
     }
-    if (roomSettings.type !== "レース") {
+    if (roomSettings.type === "早押し") {
         lobbyNote.textContent = "このゲームの種類はまだ作っていません";
         return;
     }
@@ -828,6 +829,8 @@ lobbyStartBtn.addEventListener("click", function () {
         type: "broadcast",
         event: "start",
         payload: {
+            // 種類も一緒に配る。順位の付け方とバーの出し方がこれで変わる。
+            type: roomSettings.type,
             mode: roomSettings.mode,
             seconds: roomSettings.seconds,
             questions: questions,
@@ -884,14 +887,19 @@ function stopCountdown() {
 }
 
 // ===========================================================
-//  レース (対戦 ステップ2)
+//  レース (ステップ2) と タイムアタック (ステップ3)
 //
 //  全員が「同じ問題・同じ順番」を、自分のペースで解く。
-//  制限時間が来るか、残っている全員が解き終わったら終わり。
-//  順位は 正解数 → 同点なら早く終わった人。
+//
+//  ちがうのは4つだけ。あとは全部同じコードが動く:
+//    ・問題数     レースは 10〜80問、タイムアタックは 300問 (足りなければ全部)
+//    ・終わり方   レースは「全員おわり」か時間切れ、タイムアタックは時間切れだけ
+//                 (問題を出し切った人は「問題がなくなりました」と出して待つ)
+//    ・バー       レースは「どこまで進んだか」、タイムアタックは先頭との正解数くらべ
+//    ・同点のとき レースは かかった時間、タイムアタックは スキップの数
 //
 //  通信は broadcast の3つだけ:
-//    start    … ホストが「問題・制限時間・出場者」を配る (スタート時に1回)
+//    start    … ホストが「種類・問題・制限時間・出場者」を配る (スタート時に1回)
 //    progress … 各自が1問答えるたびに「正解数・どこまで進んだか」を送る
 //    again    … ホストの「もう一度」。全員ロビーに戻る
 //
@@ -902,9 +910,14 @@ function stopCountdown() {
 const RACE_TICK = 200;        // 残り時間を書きかえる間ごう (ミリ秒)
 const COUNTDOWN_MS = 3000;    // 3・2・1 にかかる時間
 
+// タイムアタックで配る問題の数。時間内に解き切れない数にしておく。
+// データがこれより少ないレベル (漢字の N5 は 79字) ならある分だけ。
+const TIME_ATTACK_COUNT = 300;
+
 let gameOn = false;        // ゲームが動いていると自分が思っているか (出場でも観戦でも)
 let iPlay = false;         // 自分が出場しているか (false = 見ているだけ)
 let raceOver = false;      // ゲームが終わったか
+let raceType = null;       // "レース" か "タイムアタック" (start の合図で届く)
 let raceMode = null;       // "単語" か "漢字"
 let raceTotal = 0;         // 問題数
 let raceSeconds = 0;       // 制限時間。0 = 知らない (ゲーム中に入ってきた人)
@@ -913,7 +926,7 @@ let raceClock = null;      // 残り時間を数えるタイマー
 let raceFinished = false;  // 自分が解き終わった / 時間切れになった
 let myElapsed = null;      // 自分が終わるまでにかかった時間 (同点のときの順位決め)
 let raceParticipants = []; // このゲームに出ている人 [{ id, name }] (ホストが配る)
-let raceProgress = {};     // id → { name, correct, done, total, finished, elapsed }
+let raceProgress = {};     // id → { name, correct, skipped, done, total, finished, elapsed }
 let roomPlaying = false;   // ホストの presence から読む「今ゲーム中」
 let lastOnlineCount = 0;   // 前回の sync のときに何人いたか (下の catchUp 用)
 
@@ -931,6 +944,21 @@ function elapsedNow() {
 }
 
 // ===== 今どんな状態か =====
+
+// 今やっているゲームの種類。
+// 出場者と、スタートの時に部屋にいた人は start の合図 (raceType) で分かる。
+// ゲームの途中で入ってきた人は合図を受け取っていないので、
+// ホストの presence から来た部屋の設定を見る。
+function gameType() {
+    if (raceType) {
+        return raceType;
+    }
+    return roomSettings ? roomSettings.type : "レース";
+}
+
+function isTimeAttack() {
+    return gameType() === "タイムアタック";
+}
 
 // ホストが presence に出す「今ゲーム中」。自分が知っていることだけで決める。
 function gameRunning() {
@@ -968,8 +996,13 @@ function pickQuestions() {
     if (!pool) {
         return [];
     }
+
+    // タイムアタックには問題数の設定が無いので 300問。
+    // slice はデータが足りなければある分だけ返すので、それで「全部」になる。
+    const count = roomSettings.count || TIME_ATTACK_COUNT;
+
     // shuffle は script.js。元の一覧はさわらずコピーを混ぜてくれる。
-    return shuffle(pool).slice(0, roomSettings.count);
+    return shuffle(pool).slice(0, count);
 }
 
 // ===== スタートの合図が来た =====
@@ -979,6 +1012,7 @@ function beginGame(data) {
         return;
     }
 
+    raceType = data.type || "レース";
     raceMode = data.mode;
     raceSeconds = data.seconds;
     raceTotal = data.questions.length;
@@ -1072,7 +1106,8 @@ function onVersusAnswer() {
         return;
     }
 
-    // 全問終わった = ゴール。入力を止めて、かかった時間を覚える。
+    // 全問終わった = レースならゴール、タイムアタックなら問題切れ。
+    // どちらも入力を止めて、かかった時間を覚える。
     // ここで止めるので、最後の答えを見たまま他の人を待つことになる。
     if (!raceFinished && answeredCount() >= raceTotal) {
         markFinished(elapsedNow());
@@ -1109,8 +1144,10 @@ function sendProgress() {
     const mine = {
         id: myId,
         name: myName,
-        correct: correctCount,      // script.js
-        done: answeredCount(),      // script.js
+        correct: correctCount,          // script.js
+        // タイムアタックの同点はスキップの少ない人が上。そのための数。
+        skipped: skippedItems.length,   // script.js
+        done: answeredCount(),          // script.js
         total: raceTotal,
         finished: raceFinished,
         elapsed: myElapsed
@@ -1133,6 +1170,7 @@ function takeProgress(p) {
     raceProgress[p.id] = {
         name: p.name,
         correct: p.correct || 0,
+        skipped: p.skipped || 0,
         done: p.done || 0,
         total: p.total || 0,
         finished: p.finished === true,
@@ -1157,6 +1195,13 @@ function everyoneDone() {
 
 function checkGameOver() {
     if (!gameOn || raceOver || raceParticipants.length === 0) {
+        return;
+    }
+    // タイムアタックが終わるのは時間切れのときだけ。
+    // 問題を全部出し切った人は「問題がなくなりました」と出して待つ (仕様どおり)。
+    // ここで止めないと、全員が待ちに入った瞬間に終わってしまうし、
+    // 時間切れと同時に起きると、人によって終わりの文がちがってしまう。
+    if (isTimeAttack()) {
         return;
     }
     if (everyoneDone()) {
@@ -1219,7 +1264,10 @@ function hudNote() {
         return "観戦中。次のゲームから参加できます";
     }
     if (raceFinished) {
-        return "おわり！ みんなを待っています";
+        // タイムアタックは「終わり」ではなく「問題が切れた」。時間が来るまで待つ。
+        return isTimeAttack()
+            ? "問題がなくなりました。時間切れまで待ってください"
+            : "おわり！ みんなを待っています";
     }
     return "";
 }
@@ -1237,13 +1285,33 @@ function barPlayers() {
     });
 }
 
+// タイムアタックのバーの「いっぱい」。今いちばん正解している人の数。
+// 問題が終わらないゲームなので「全体の何割」が作れない。そのかわり
+// 先頭の人をいっぱいにして、そこまでの割合でバーを伸ばす。
+// 0 だと割り算ができないので、下は 1。
+function topCorrect() {
+    let best = 1;
+
+    barPlayers().forEach(function (p) {
+        const pr = raceProgress[p.id];
+        if (pr && pr.correct > best) {
+            best = pr.correct;
+        }
+    });
+    return best;
+}
+
 function drawBars() {
     versusBars.textContent = "";
+
+    const timeAttack = isTimeAttack();
+    const leader = timeAttack ? topCorrect() : 1;
 
     barPlayers().forEach(function (p) {
         const pr = raceProgress[p.id] || {};
         const total = pr.total || raceTotal || 1;
         const done = pr.done || 0;
+        const correct = pr.correct || 0;
         const online = playerOnline(p.id);
 
         const row = document.createElement("div");
@@ -1259,24 +1327,28 @@ function drawBars() {
         name.className = "bar-name";
         name.textContent = p.id === myId ? "あなた" : p.name;
 
-        // バーは「どこまで進んだか」。横に出す数字は正解数。
+        // バーはレースなら「どこまで進んだか」、タイムアタックなら
+        // 「先頭の人とくらべてどのくらい正解したか」。横の数字はどちらも正解数。
         const track = document.createElement("span");
         track.className = "bar-track";
 
         const fill = document.createElement("span");
         fill.className = "bar-fill";
-        fill.style.width = Math.round((done / total) * 100) + "%";
+        fill.style.width = Math.round(
+            (timeAttack ? correct / leader : done / total) * 100
+        ) + "%";
         track.append(fill);
 
         const scoreEl = document.createElement("span");
         scoreEl.className = "bar-score";
-        scoreEl.textContent = pr.correct || 0;
+        scoreEl.textContent = correct;
 
         row.append(name, track, scoreEl);
 
+        // タイムアタックに「完了」は無い (問題が終わらないゲームなので)。
         if (!online) {
             row.append(makeBarTag("オフライン"));
-        } else if (pr.finished) {
+        } else if (pr.finished && !timeAttack) {
             row.append(makeBarTag("完了"));
         }
 
@@ -1293,16 +1365,21 @@ function makeBarTag(text) {
 
 // ===== 順位 =====
 
-// 正解数の多い順。同点なら早く終わった人が上。
+// 正解数の多い順。同点なら、
+//   レース           … 早く終わった人が上
+//   タイムアタック   … スキップの少ない人が上 (終わりが無いので時間でくらべられない)
 // それも同じなら id でくらべる (keyComesFirst = 並べ方の規則はここだけ)。
 // 全員が同じ規則で並べるので、どの画面でも順位は同じになる。
 function ranking() {
+    const timeAttack = isTimeAttack();
+
     const rows = barPlayers().map(function (p) {
         const pr = raceProgress[p.id] || {};
         return {
             id: p.id,
             name: p.name,
             correct: pr.correct || 0,
+            skipped: pr.skipped || 0,
             // 終わっていない人 (通信が切れた人など) は一番後ろ
             elapsed: typeof pr.elapsed === "number" ? pr.elapsed : Infinity,
             online: playerOnline(p.id)
@@ -1313,7 +1390,11 @@ function ranking() {
         if (a.correct !== b.correct) {
             return b.correct - a.correct;
         }
-        if (a.elapsed !== b.elapsed) {
+        if (timeAttack) {
+            if (a.skipped !== b.skipped) {
+                return a.skipped - b.skipped;
+            }
+        } else if (a.elapsed !== b.elapsed) {
             return a.elapsed - b.elapsed;
         }
         return keyComesFirst(a.id, b.id) ? -1 : 1;
@@ -1327,6 +1408,7 @@ function showRanking(reason) {
     exitBtn.hidden = true;
     progress.hidden = true;
 
+    // タイムアタックは必ず「時間切れ」で終わる (checkGameOver 参照)。
     raceReasonEl.textContent = reason === "時間切れ"
         ? "時間切れ！"
         : "全員おわり！";
@@ -1435,6 +1517,7 @@ function resetRace() {
     gameOn = false;
     iPlay = false;
     raceOver = false;
+    raceType = null;
     raceMode = null;
     raceTotal = 0;
     raceSeconds = 0;

@@ -253,9 +253,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
 Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
 feature. Step 1 is the Supabase connection, the ☰ menu, the ホスト / 参加
 screens, room codes, the lobby, host migration and the 3-2-1 countdown.
-**レース (step 2) is built on top of it — see the next section.** 早押し and
-タイムアタック are not: `missingSetting()` refuses them on the host's settings
-screen, and their buttons are labelled 「(準備中)」.
+**レース (step 2) and タイムアタック (step 3) are built on top of it — see the
+next two sections.** 早押し is not: `missingSetting()` refuses it on the host's
+settings screen, and its button is labelled 「(準備中)」.
 
 - `config.js` holds `supabaseConfig = { url, anonKey }`. The anon key is meant to
   be public, so it is committed and served. **Never put `service_role` there.**
@@ -447,6 +447,33 @@ screen, and their buttons are labelled 「(準備中)」.
   `.review-mark` (✓ / ✕) を足しただけ。
 - `index.html` links `style.css?v=6`.
 
+## Done: 対戦 ステップ3 (タイムアタック) — versus.js
+
+レースのコードをほぼそのまま使う。**新しい画面も CSS も1つも増えていない。**
+ちがうのは下の4点だけで、どれも `isTimeAttack()` で分けている。
+
+- `gameType()` / `isTimeAttack()` が「今どの種類か」を答える唯一の場所。
+  出場者は `start` の payload に入れた `type` (= `raceType`) から、ゲームの
+  途中で入ってきた観戦者は**ホストの presence の設定**から読む (観戦者は
+  `start` を受け取っていないので `raceType` が null のまま)。
+- **問題数**: `pickQuestions()` が `roomSettings.count || TIME_ATTACK_COUNT`
+  (300)。`slice` はデータが足りなければある分だけ返すので、それがそのまま
+  「全部」になる (漢字 N5 なら 79問)。ホスト設定の 問題数 の組は
+  `typeOptions` の `counts: null` でもともと隠れる。
+- **終わり方は時間切れだけ**。`checkGameOver()` はタイムアタックでは何もせずに
+  返る。問題を出し切った人は `raceFinished` になって「問題がなくなりました」と
+  出して待つ (= レースの「おわり！」と同じ仕組み、文だけちがう)。
+  ここで `everyoneDone()` を効かせてはいけない: 時間切れとほぼ同時に起きるので、
+  人によって結果画面の文 (時間切れ / 全員おわり) が食いちがう。実際に起きた。
+- **バー**: 終わりが無いので「何割進んだか」が作れない。`topCorrect()` =
+  今いちばん正解している人を 100% にして、そこからの割合で伸ばす。
+  「完了」のふだもタイムアタックでは出さない (終わりが無いので)。
+- **同点のとき**: レースは `elapsed` (早く終わった人)、タイムアタックは
+  `skipped` (スキップの少ない人)。そのために `progress` の payload に
+  `skipped` を足した。並べ方は相変わらず `ranking()` 1か所だけ。
+- 前へ・スキップ・✕ / Esc・観戦・ホストが抜けたとき・もう一度 は
+  **レースと同じコードがそのまま動く**。足していない。
+
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
@@ -477,12 +504,11 @@ screen, and their buttons are labelled 「(準備中)」.
   saved progress are still unbuilt.
 
 ## Planned
-- 対戦 (multiplayer) **step 3**: the two remaining game types, 早押し and
-  タイムアタック. `MULTIPLAYER.md` specs both. 早押し needs something レース did
-  not: one shared question at a time, a per-question countdown, and the host
-  deciding who answered first by the order the answers reach it. タイムアタック
-  is closer to レース — a 300-question list and no 問題数, so most of the レース
-  code (HUD, ranking, finish handling) should carry over.
+- 対戦 (multiplayer) **step 4**: the last game type, 早押し. `MULTIPLAYER.md`
+  specs it. It needs something レース and タイムアタック did not: one shared
+  question at a time, a per-question countdown, and the host deciding who
+  answered first by the order the answers reach it. None of the own-pace code
+  (progress bars, elapsed time, finish handling) carries over to it.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.

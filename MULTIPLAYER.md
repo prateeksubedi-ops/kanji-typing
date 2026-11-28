@@ -3,9 +3,10 @@
 The plan for playing 漢字タイピング against other people. This file is the spec;
 it describes the whole feature, including the parts that are not built.
 
-**Built so far**: the room / lobby / presence side (step 1) and **レース** (step 2).
-**Not built**: 早押し and タイムアタック — picking either one is refused on the
-host's settings screen. See CLAUDE.md for what the code actually does.
+**Built so far**: the room / lobby / presence side (step 1), **レース** (step 2)
+and **タイムアタック** (step 3).
+**Not built**: 早押し — picking it is refused on the host's settings screen.
+See CLAUDE.md for what the code actually does.
 
 ## Tech
 - Supabase **Realtime only**: Broadcast (messages) + Presence (who is online).
@@ -89,9 +90,14 @@ Chosen by the host before the room opens:
 
 ## タイムアタック
 - Endless questions at your own pace until the time runs out. The host sends a
-  shuffled list of **300** questions, which is more than anyone will reach.
+  shuffled list of **300** questions, which is more than anyone will reach
+  (or the whole list, when the level has fewer).
 - Skipping is allowed: 0 points, and the answer is revealed.
-- **Ranking**: most correct answers.
+- The **time limit is the only end**. Someone who does reach the end of the list
+  sees 「問題がなくなりました」 and waits for the clock like everyone else.
+- Live progress is each player's **correct count**; there is no 「完了」, because
+  the list does not end.
+- **Ranking**: most correct answers; ties broken by **fewest skips**.
 
 ## Not doing (for now)
 - **Cheating protection.** Scores are reported by each player's own browser and
