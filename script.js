@@ -3,6 +3,16 @@ const home = document.getElementById("home");
 const game = document.getElementById("game");
 const kanjiGame = document.getElementById("kanji-game");
 
+// 画面は全部 <section>。ひとつ出すときに他を全部隠したいので、まとめて持っておく。
+// 対戦の画面が増えても、ここを通していれば隠し忘れが起きない。
+const allScreens = document.querySelectorAll("section");
+
+function showScreen(element) {
+    allScreens.forEach(function (s) {
+        s.hidden = s !== element;
+    });
+}
+
 // ===== 単語モードの要素 =====
 const word = document.getElementById("word");
 const answer = document.getElementById("answer");
@@ -128,12 +138,11 @@ function shuffle(list) {
 
 function goHome() {
     hideQuitDialog();
+    closeMenu();
+    leaveRoom();        // 対戦の部屋に入っていたら出る (versus.js)
     exitBtn.hidden = true;
     progress.hidden = true;
-    game.hidden = true;
-    kanjiGame.hidden = true;
-    summary.hidden = true;
-    home.hidden = false;
+    showScreen(home);
 }
 
 // 今どちらのモードか。振り返りの処理は両モードで同じ形にしたいので、
@@ -257,10 +266,7 @@ function startWordGame() {
     resetGameState();
     showWord();
 
-    home.hidden = true;
-    kanjiGame.hidden = true;
-    summary.hidden = true;
-    game.hidden = false;
+    showScreen(game);
     exitBtn.hidden = false;
     answer.focus();
 }
@@ -350,10 +356,7 @@ function startKanjiGame() {
     resetGameState();
     showKanji();
 
-    home.hidden = true;
-    game.hidden = true;
-    summary.hidden = true;
-    kanjiGame.hidden = false;
+    showScreen(kanjiGame);
     exitBtn.hidden = false;
     focusFirstRow();
 }
@@ -832,6 +835,47 @@ quitDialog.addEventListener("click", function (event) {
     }
 });
 
+// ===== ☰ のメニュー =====
+// 今は「対戦」だけ。外を押すか Esc で閉じる。
+
+const menuBtn = document.getElementById("menu-btn");
+const menuPanel = document.getElementById("menu-panel");
+const menuVersus = document.getElementById("menu-versus");
+
+function menuOpen() {
+    return !menuPanel.hidden;
+}
+
+function openMenu() {
+    menuPanel.hidden = false;
+}
+
+function closeMenu() {
+    menuPanel.hidden = true;
+}
+
+menuBtn.addEventListener("click", function (event) {
+    // 下の document の click (外を押したとき閉じる) まで届かせない
+    event.stopPropagation();
+    if (menuOpen()) {
+        closeMenu();
+    } else {
+        openMenu();
+    }
+});
+
+menuVersus.addEventListener("click", function () {
+    closeMenu();
+    openVersus();   // versus.js
+});
+
+// メニューの外を押したら閉じる
+document.addEventListener("click", function (event) {
+    if (menuOpen() && !menuPanel.contains(event.target)) {
+        closeMenu();
+    }
+});
+
 // ===== キーボードショートカット =====
 // ゲームの画面が出ているときだけ効く。ホームと結果画面では何もしない。
 // IME で変換中のキーは変換の操作なので、そのままブラウザにわたす。
@@ -843,6 +887,13 @@ function gameVisible() {
 document.addEventListener("keydown", function (event) {
     // IME で変換中のキーは変換の操作。Esc も変換の取り消しなので手を出さない。
     if (event.isComposing) {
+        return;
+    }
+
+    // メニューが開いている間は Esc で閉じる。
+    if (menuOpen() && event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
         return;
     }
 
@@ -949,10 +1000,7 @@ function showSummary() {
 
     exitBtn.hidden = true;
     progress.hidden = true;
-    home.hidden = true;
-    game.hidden = true;
-    kanjiGame.hidden = true;
-    summary.hidden = false;
+    showScreen(summary);
 }
 
 homeBtn.addEventListener("click", goHome);

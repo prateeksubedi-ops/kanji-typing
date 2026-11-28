@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
     <header>
@@ -17,6 +17,11 @@
             <button id="exit-btn" aria-label="ゲームを終了" hidden>✕</button>
         </div>
     </header>
+
+    <!-- ☰ のメニュー。☰ を押すと出て、外を押すと閉じる。 -->
+    <div id="menu-panel" hidden>
+        <button id="menu-versus">対戦</button>
+    </div>
 
     <section id="home">
         <h2>モード</h2>
@@ -122,7 +127,121 @@
 
         <button id="home-btn">ホームへ</button>
     </section>
-    
+
+    <!-- ===== 対戦 (multiplayer) ===== -->
+
+    <!-- ホスト か 参加 をえらぶ画面 -->
+    <section id="versus" hidden>
+        <h1>対戦</h1>
+        <p class="screen-note">友だちと同じ問題で勝負します。部屋を作るか、ルームコードで参加してください。</p>
+        <div class="options">
+            <button id="host-btn">ホスト</button>
+            <button id="join-btn">参加</button>
+        </div>
+        <button class="back-btn" id="versus-back">戻る</button>
+    </section>
+
+    <!-- ホストの設定。ここで決めた内容がそのまま部屋の設定になる。 -->
+    <section id="host-setup" hidden>
+        <h1>部屋の設定</h1>
+
+        <h2>ニックネーム</h2>
+        <div class="options">
+            <input id="host-name" class="name-input" type="text" maxlength="12"
+                   placeholder="なまえ (12文字まで)">
+        </div>
+
+        <h2>ゲームの種類</h2>
+        <div class="options" id="vs-type">
+            <button data-value="レース">レース</button>
+            <button data-value="早押し">早押し</button>
+            <button data-value="タイムアタック">タイムアタック</button>
+        </div>
+
+        <h2>モード</h2>
+        <div class="options" id="vs-mode">
+            <button data-value="単語">単語</button>
+            <button data-value="漢字">漢字</button>
+        </div>
+
+        <h2>レベル</h2>
+        <div class="options" id="vs-level">
+            <button data-value="N1">N1</button>
+            <button data-value="N2">N2</button>
+            <button data-value="N3">N3</button>
+            <button data-value="N4">N4</button>
+            <button data-value="N5">N5</button>
+            <button data-value="その他" class="kanji-only">その他</button>
+            <button data-value="超難" class="kanji-only">超難</button>
+        </div>
+
+        <!-- 問題数 と 時間 の中身は、ゲームの種類で変わるので JS で作る。
+             タイムアタックには問題数が無いので、その時はこの組ごと隠す。 -->
+        <div id="vs-count-group" hidden>
+            <h2>問題数</h2>
+            <div class="options" id="vs-count"></div>
+        </div>
+
+        <div id="vs-seconds-group" hidden>
+            <h2 id="vs-seconds-title">制限時間</h2>
+            <div class="options" id="vs-seconds"></div>
+        </div>
+
+        <p id="host-error" class="screen-error"></p>
+        <button id="create-room-btn">部屋を作る</button>
+        <button class="back-btn" id="host-back">戻る</button>
+    </section>
+
+    <!-- 参加。ルームコード 4文字 と ニックネーム。 -->
+    <section id="join" hidden>
+        <h1>部屋に参加</h1>
+
+        <h2>ルームコード</h2>
+        <div class="options">
+            <input id="join-code" class="code-input" type="text" maxlength="4"
+                   placeholder="ABCD" autocapitalize="characters"
+                   autocomplete="off" spellcheck="false">
+        </div>
+
+        <h2>ニックネーム</h2>
+        <div class="options">
+            <input id="join-name" class="name-input" type="text" maxlength="12"
+                   placeholder="なまえ (12文字まで)">
+        </div>
+
+        <p id="join-error" class="screen-error"></p>
+        <button id="join-room-btn">参加する</button>
+        <button class="back-btn" id="join-back">戻る</button>
+    </section>
+
+    <!-- ロビー。ルームコード・設定・プレイヤー一覧。ホストだけ スタート が押せる。 -->
+    <section id="lobby" hidden>
+        <h1>ロビー</h1>
+
+        <p class="room-label">ルームコード</p>
+        <p id="room-code">----</p>
+        <p id="lobby-settings" class="screen-note"></p>
+
+        <h2>プレイヤー <span id="player-count"></span></h2>
+        <div id="player-list"></div>
+
+        <p id="lobby-note" class="screen-note"></p>
+        <button id="lobby-start-btn">スタート</button>
+        <button class="back-btn" id="lobby-leave">退出</button>
+    </section>
+
+    <!-- 対戦のゲーム画面。まだ中身は作っていないので「ゲーム開始」だけ出す。 -->
+    <section id="versus-game" hidden>
+        <p id="versus-started">ゲーム開始</p>
+        <p class="screen-note">ここから先 (レース・早押し・タイムアタック) はまだ作っていません。</p>
+        <button class="back-btn" id="versus-game-leave">退出</button>
+    </section>
+
+    <!-- 3・2・1 のカウントダウン。画面全体をおおう。 -->
+    <div id="countdown" hidden>
+        <p id="countdown-number">3</p>
+    </div>
+
     <!-- ゲームを終了しますか？ の確認。ゲーム中に ✕ か Esc で出す。 -->
     <div id="quit-dialog" hidden>
         <div class="dialog" role="dialog" aria-modal="true"
@@ -154,5 +273,11 @@
     <script src="data.js"></script>
     <script src="words.js"></script>
     <script src="script.js"></script>
+
+    <!-- 対戦用。Supabase の公式ライブラリ (UMD 版) は window.supabase を作る。
+         config.js に URL と anon キーを置いて、versus.js がそれを使う。 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+    <script src="config.js"></script>
+    <script src="versus.js"></script>
 </body>
 </html>

@@ -5,9 +5,13 @@ The user sees a JLPT word or kanji and types its reading in kana.
 
 ## Tech
 - Plain HTML, CSS, JavaScript. No frameworks, no build tools, no server.
-- Files: index.html, style.css, script.js, data.js + words.js (both generated),
-  convert_kanji.py, convert_words.py, README.md, LICENSE, .gitignore, .vercelignore
+- Files: index.html, style.css, script.js, versus.js, config.js,
+  data.js + words.js (both generated), convert_kanji.py, convert_words.py,
+  MULTIPLAYER.md, README.md, LICENSE, .gitignore, .vercelignore
 - data.js and words.js are loaded BEFORE script.js in index.html.
+- Script order in index.html matters: data.js, words.js, script.js, then the
+  Supabase UMD bundle (CDN), config.js, versus.js. versus.js calls into script.js
+  (showScreen, selectOne, goHome, hideQuitDialog) so it has to come last.
 - jlpt-csv/ holds the downloaded source CSVs; it is input only, never served.
 - Opens directly in the browser (index.html). Deployed on Vercel — see Deployment.
 - Both modes now run on real data; there is no sample data left in script.js.
@@ -19,11 +23,15 @@ The user sees a JLPT word or kanji and types its reading in kana.
   - #game: 単語 mode
   - #kanji-game: 漢字 mode
   - #summary: results for BOTH modes (score + skipped items for review)
+  - #versus / #host-setup / #join / #lobby / #versus-game: 対戦 (see below)
+- `showScreen(el)` (script.js) hides every `<section>` but one. Everything that
+  changes screens goes through it, so a new screen can't be left visible by
+  accident. Adding a screen means adding a `<section>` and nothing else.
 - Header is three flex boxes: `.header-side` (☰) · `#progress` 「3 / 20」 ·
   `.header-side.header-right` (⚙ then ✕). The two sides are `flex: 1`, which is
   what keeps the counter in the true centre however many buttons a side holds.
-  The counter and ✕ are `hidden` outside a game; ☰ and ⚙ are always there and
-  are still not functional.
+  The counter and ✕ are `hidden` outside a game; ☰ and ⚙ are always there.
+  ☰ now opens `#menu-panel` (one item: 対戦). ⚙ is still not functional.
 - Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
 - Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
@@ -56,10 +64,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Data comes from `data.js` (see 漢字 data below), not from sample arrays.
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
-  `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell` and
-  `.review-tag` each have an explicit `[hidden] { display: none }` rule in
-  style.css. Add one for any new element that sets `display` and gets toggled
-  with `hidden`.
+  `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell`,
+  `.review-tag`, `#quit-dialog`, `#menu-panel` and `#countdown` each have an
+  explicit `[hidden] { display: none }` rule in style.css. Add one for any new
+  element that sets `display` and gets toggled with `hidden`.
 
 ## Done: テーマ (style.css)
 - All colours are CSS custom properties on `:root`; a single
@@ -236,6 +244,100 @@ The user sees a JLPT word or kanji and types its reading in kana.
   even when the box was opened by clicking ✕ with the mouse.
 - New colours `--overlay` / `--dialog-bg` are defined in BOTH `:root` blocks.
 
+## Done: 対戦 ステップ1 (部屋とロビー) — versus.js
+Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
+feature. **Only step 1 is built**: the Supabase connection, the ☰ menu, the
+ホスト / 参加 screens, room codes, the lobby, host migration and the 3-2-1
+countdown. After the countdown everyone lands on `#versus-game`, which shows
+「ゲーム開始」 and nothing else — the three game types are step 2.
+
+- `config.js` holds `supabaseConfig = { url, anonKey }`. The anon key is meant to
+  be public, so it is committed and served. **Never put `service_role` there.**
+- Supabase is loaded from a CDN (`@supabase/supabase-js@2.45.4`, UMD build, which
+  defines `window.supabase`). Pinned to an exact version on purpose.
+- `getClient()` builds the client the first time it is needed, with
+  `auth: { persistSession: false }` (there is no login, so nothing to persist).
+  It returns `null` if config.js is still the placeholder, and the two 「部屋を
+  作る / 参加する」 buttons turn that into a visible message.
+- **No database at all.** Realtime only: Presence for who is in the room,
+  Broadcast for the スタート signal. Nothing to set up in the Supabase
+  dashboard — default public channels on the anon key are enough.
+
+### Room codes
+- 4 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` — `0 O 1 I` are left out so
+  a code is never ambiguous read out loud. The 参加 input uppercases as you type
+  and silently drops anything not in that alphabet.
+- Channel name is `room-XXXX`. The host checks for a collision: if anyone is
+  already in the channel it throws the code away and rolls a new one (up to 3
+  times). 32^4 = ~1M codes, so this effectively never fires.
+
+### Presence: the player list
+- Each player tracks `{ id, name, order }`. `id` is also the presence key.
+- **`order` is a join counter, not a timestamp.** On joining you read the presence
+  state and take `max(order) + 1`; the host is 0. Client clocks are not in sync,
+  so `Date.now()` would let a joiner with a slow clock steal the crown.
+- `players[]` is the roster and is **never shrunk**. On every `sync` the people in
+  presence are added/updated, and everyone else is flagged `online: false` — that
+  is what gives 「オフライン」 greyed-out rows instead of disappearing rows.
+- **Host migration needs no election.** host = the online player with the smallest
+  `order`. Everyone runs that same line on every sync, so when the host drops the
+  next-earliest player becomes host everywhere at once.
+- The room settings ride along in the **host's** presence payload, which is how a
+  late joiner gets them with no request/response. When you become host and your
+  payload has no settings yet (`trackedAsHost` is false), you `track()` again to
+  put them there. That flag is also what stops track → sync → track looping.
+
+### Joining, and 満員です — the 「joining」 probe
+- **Supabase only sends presence state to a client that has called `track()`.**
+  Subscribing and quietly reading the room first returns `{}` and fires no sync
+  event at all — verified against the live project. So "look before you leap"
+  is impossible, and the obvious design (decide, then join) cannot be written.
+- What happens instead: `connectRoom` subscribes and immediately tracks the
+  **marker payload** `{ id, joining: true }`. `roomMembers()` filters those out,
+  so a probing client is invisible to everyone else. Once the room is visible,
+  `finishProbe` → `enterRoom` decides: 0 members → 「その部屋は見つかりません
+  でした」 (no DB, so "the room exists" only means "somebody is in it"),
+  8 or more → 「満員です」, otherwise `trackPresence()` replaces the marker with
+  the real payload. A rejected 9th player never appears in anyone's list —
+  tested, the host's roster stayed at 8 names.
+- `finishProbe` runs on the first `sync`, with `SYNC_WAIT` (1200 ms) only as a
+  fallback; the `probing` flag keeps it to once. The host probes too, which is
+  how it detects a room-code collision.
+- Two clients probing at the same instant would both see the same room. The
+  `ahead` count in `enterRoom` breaks that tie by id, so they cannot both take
+  the 8th slot.
+- The 2–8 limit counts **online** players. An offline player's slot can be taken
+  by a new joiner, because presence is all a joiner can see.
+- A player's roster only holds people it has *seen*, so someone who joins late
+  does not list players who left before they arrived. Everyone's live list
+  agrees; only the greyed-out history differs.
+
+### Testing 対戦 locally
+- Needs HTTP (`python -m http.server 8777`) — the Chrome extension will not
+  touch `file://` pages.
+- To fake extra players, give each one **its own `createClient`**. Opening a
+  second channel for the same `room-XXXX` topic on an existing client joins the
+  *same* Phoenix membership: unsubscribing one then silently drops that client
+  out of presence, and the symptom is confusing (the host keeps a stale
+  `presenceState()` showing itself while everyone else marks it offline).
+
+### Lobby and countdown
+- スタート is `hidden` for everyone but the host and `disabled` under 2 online
+  players. `#lobby-note` says which of those is true.
+- スタート broadcasts `start`. The channel is created with
+  `broadcast: { self: true }` so the host receives its own message — one code
+  path starts the countdown for everybody.
+- The countdown is a full-screen overlay (`#countdown`, `--overlay`) showing
+  3 → 2 → 1, each number replayed through the `.pop` animation by removing and
+  re-adding the class (the `void offsetWidth` in between is what forces the
+  restart). Then `showScreen(versusGame)`.
+- `leaveRoom()` unsubscribes, removes the channel and clears all room state.
+  `goHome()` calls it, so 退出 / 戾る / ☰ → 対戦 can never leave a stale
+  subscription behind.
+- Still missing from the spec on purpose: late joiners can get into a room whose
+  game has started, but there is no game state to show them yet, so they just
+  sit in the lobby.
+
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
@@ -245,10 +347,11 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - `vercel.json` is deliberately absent — a root index.html with no build command
   needs no config. Only add one for rewrites, headers or redirects.
 - `.vercelignore` keeps the source data out of the *deployment* while it stays in
-  Git: jlpt-csv/, kanji.json, kanji-jouyou.json, both convert_*.py, CLAUDE.md.
-  So the live site is just index.html + style.css + script.js + data.js +
-  words.js (~2 MB). If you add a file the page needs, make sure it is not
-  ignored here.
+  Git: jlpt-csv/, kanji.json, kanji-jouyou.json, both convert_*.py, CLAUDE.md,
+  MULTIPLAYER.md. So the live site is index.html + style.css + script.js +
+  versus.js + config.js + data.js + words.js (~2 MB). If you add a file the page
+  needs, make sure it is not ignored here — **config.js and versus.js must be
+  served**, or 対戦 breaks on the live site only.
 - data.js and words.js are generated but ARE committed, because the site has no
   build step — the deployment serves them as-is. Regenerate and commit them
   after changing either converter.
@@ -261,12 +364,15 @@ The user sees a JLPT word or kanji and types its reading in kana.
   footer in index.html. The chain is longer than it looks: kanji.json comes from
   kanji-data (MIT) but the data in it is KANJIDIC (EDRDG, CC BY-SA 4.0), and the
   CSVs come from open-anki-jlpt-decks (Jonathan Waller's lists, CC BY).
-- Supabase: not used yet; planned for accounts/progress later.
+- Supabase: used by 対戦 for Realtime only (no tables, no auth). Accounts and
+  saved progress are still unbuilt.
 
 ## Planned
-- 対戦 (multiplayer): spec'd in `MULTIPLAYER.md` — Supabase Realtime (Broadcast +
-  Presence) only, no DB tables and no login. Nothing built yet; read that file
-  before starting on it.
+- 対戦 (multiplayer) **step 2**: the three game types themselves — レース /
+  早押し / タイムアタック, the shared shuffled question list broadcast by the
+  host, live progress for all players, the ranking screen with もう一度 / 退出,
+  and showing late joiners the game in progress. `MULTIPLAYER.md` specs all of
+  it; step 1 (above) is done.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.

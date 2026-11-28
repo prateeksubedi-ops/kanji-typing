@@ -298,6 +298,8 @@ header button {
 
 #answer,
 #custom-count,
+.name-input,
+.code-input,
 .reading-row input {
     border-radius: 12px;
     border: 2px solid var(--input-border);
@@ -578,6 +580,240 @@ header button {
     outline-offset: 3px;
 }
 
+/* ===== ☰ のメニュー ===== */
+
+/* display を指定しているので hidden 属性用の指定も必ず書く。 */
+#menu-panel[hidden] {
+    display: none;
+}
+
+/* ヘッダー (position: fixed) より前に出したいので z-index を大きくする。 */
+#menu-panel {
+    position: fixed;
+    top: 56px;
+    left: 12px;
+    z-index: 20;
+    display: block;
+    min-width: 150px;
+    padding: 6px;
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--dialog-bg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    text-align: left;
+}
+
+#menu-panel button {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 9px;
+    background-color: transparent;
+    color: var(--text);
+    font-size: 17px;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+#menu-panel button:hover,
+#menu-panel button:focus {
+    background-color: var(--bg);
+}
+
+/* ===== 対戦の画面共通 ===== */
+
+/* 画面の下に出す一行。setStatus() がこの 2つを付け替える。 */
+.screen-note {
+    max-width: 420px;
+    margin: 0 auto 24px;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.screen-error {
+    max-width: 420px;
+    margin: 0 auto 16px;
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--ng);
+}
+
+/* ニックネームとルームコードの入力欄。
+   ふちと背景の色は上の入力欄のまとめで指定している。 */
+.name-input {
+    font-size: 20px;
+    padding: 12px;
+    width: min(260px, 100%);
+    box-sizing: border-box;
+    font-family: inherit;
+}
+
+/* コードは 1文字ずつ読むので、等幅フォントで広げて出す。
+   letter-spacing は最後の文字の右にもすきまを作るので、
+   text-indent で同じ分を左に追いやって中央に戾す。 */
+.code-input {
+    font-size: 30px;
+    padding: 12px;
+    width: min(200px, 100%);
+    box-sizing: border-box;
+    font-family: monospace;
+    letter-spacing: 10px;
+    text-indent: 10px;
+    text-transform: uppercase;
+}
+
+/* 部屋を作る / 参加する / スタート はスタートと同じピルの形。 */
+#create-room-btn,
+#join-room-btn,
+#lobby-start-btn {
+    font-size: 22px;
+    padding: 14px 48px;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+#lobby-start-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* 戾る / 退出 はふちだけの、目立たないピル。 */
+.back-btn {
+    display: block;
+    margin: 20px auto 0;
+    padding: 10px 28px;
+    border: 1.5px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+/* ===== ロビー ===== */
+
+.room-label {
+    margin: 10px 0 0;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--muted);
+}
+
+/* 部屋の顔なので大きく。読み上げやすいように等幅フォント。 */
+#room-code {
+    margin: 6px 0 14px;
+    font-family: monospace;
+    font-size: 46px;
+    font-weight: bold;
+    letter-spacing: 10px;
+    text-indent: 10px;
+    color: var(--accent);
+}
+
+#player-count {
+    font-size: 14px;
+    font-weight: normal;
+    opacity: 0.8;
+}
+
+#player-list {
+    max-width: 360px;
+    margin: 0 auto 26px;
+    text-align: left;
+}
+
+.player-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+/* ホストでない人でもこの箱は置くので、名前の左端がそろう。 */
+.player-crown {
+    width: 24px;
+    flex-shrink: 0;
+    font-size: 18px;
+    text-align: center;
+}
+
+.player-name {
+    flex: 1;
+    font-size: 18px;
+    color: var(--text);
+}
+
+.player-tag {
+    flex-shrink: 0;
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+/* 抜けた人は、消さずに灰色で残す。 */
+.player-row.offline {
+    opacity: 0.45;
+}
+
+/* ===== 3・2・1 のカウントダウン ===== */
+
+/* display: flex を指定しているので、hidden 属性用の指定も必ず書く。 */
+#countdown[hidden] {
+    display: none;
+}
+
+#countdown {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--overlay);
+}
+
+#countdown-number {
+    margin: 0;
+    font-size: 140px;
+    font-weight: bold;
+    color: var(--accent);
+}
+
+/* 数字が変わるとびに、小さく出てきて大きくなる。 */
+.pop {
+    animation: pop 0.4s ease-out;
+}
+
+@keyframes pop {
+    from {
+        transform: scale(0.4);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* ゲーム本体はまだ無いので、始まったことだけ出す。 */
+#versus-started {
+    margin: 70px 0 14px;
+    font-size: 46px;
+    font-weight: bold;
+    color: var(--accent);
+}
+
 /* ===== フッター ===== */
 
 /* margin-top: auto = 余った高さを全部ここで使う → ページの一番下に行く。
@@ -644,7 +880,24 @@ footer a {
     }
 
     #start-btn,
-    #home-btn {
+    #home-btn,
+    #create-room-btn,
+    #join-room-btn,
+    #lobby-start-btn {
         padding: 14px 40px;
+    }
+
+    #room-code {
+        font-size: 38px;
+        letter-spacing: 8px;
+        text-indent: 8px;
+    }
+
+    #countdown-number {
+        font-size: 100px;
+    }
+
+    #versus-started {
+        font-size: 36px;
     }
 }

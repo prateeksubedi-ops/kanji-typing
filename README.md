@@ -15,7 +15,7 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
 - **Levels** — N5–N4–N3–N2–N1, plus その他 (remaining 常用漢字) and 超難
   (everything else in KANJIDIC). The last two are 漢字-mode only.
 - **Length** — 10 / 20 / 40 / 80 questions, or type your own number.
-- **わからない / 次へ** — skip a question with the button or the Esc key. The
+- **わからない / 次へ** — skip a question with the button or Ctrl+J. The
   full answer is revealed, with a ✓ on anything you had already typed
   correctly. The same reveal happens after a correct answer, so you always see
   the complete reading and the English meaning before moving on.
@@ -26,6 +26,11 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
   while the IME is still composing, and katakana input is accepted wherever
   hiragana is (and vice versa).
+- **対戦 (multiplayer)** — partly built. ☰ → 対戦 lets you host a room or join
+  one with a 4-character code: 2–8 players, a lobby showing everyone (crown for
+  the host, greyed out when someone drops), automatic host hand-over if the host
+  leaves, and a 3-2-1 countdown when the host starts. The games themselves
+  (レース / 早押し / タイムアタック) are not written yet. See `MULTIPLAYER.md`.
 
 ## Running it locally
 
@@ -38,6 +43,23 @@ pages):
 python -m http.server 8000
 # then open http://localhost:8000
 ```
+
+### Multiplayer setup (optional)
+
+Solo play needs nothing. For 対戦, put your own Supabase project's URL and
+**anon** key in `config.js`:
+
+```js
+const supabaseConfig = {
+    url: "https://xxxxxxxx.supabase.co",
+    anonKey: "eyJ..."
+};
+```
+
+Nothing has to be configured in the Supabase dashboard — 対戦 uses Realtime
+only (Presence and Broadcast), with no database tables and no accounts. The anon
+key is designed to be public and is served to the browser; the `service_role`
+key must never go in this file.
 
 ## Regenerating the data
 
@@ -84,7 +106,9 @@ Each script prints its per-level counts when it runs.
 | --- | --- |
 | `index.html` | The whole page: every screen is a `<section>` toggled with `hidden` |
 | `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
-| `script.js` | All the game logic |
+| `script.js` | All the solo game logic, plus `showScreen` and the ☰ menu |
+| `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
+| `config.js` | Supabase URL and anon key (public by design) |
 | `data.js` | Generated kanji data (`kanjiLists`) |
 | `words.js` | Generated vocabulary data (`wordLists`) |
 | `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |
@@ -92,8 +116,10 @@ Each script prints its per-level counts when it runs.
 | `kanji.json`, `kanji-jouyou.json` | Source kanji data (from kanji-data, see below) |
 | `jlpt-csv/` | Source vocabulary CSVs (from open-anki-jlpt-decks, see below) |
 | `CLAUDE.md` | Working notes on how the project is put together |
+| `MULTIPLAYER.md` | The 対戦 spec (only step 1 of it is built) |
 
-`data.js` and `words.js` are loaded **before** `script.js`.
+`data.js` and `words.js` are loaded **before** `script.js`, and `versus.js` after
+it (it uses helpers defined there).
 
 ## Data sources and licenses
 
@@ -135,8 +161,8 @@ carries obligations that MIT does not.
 
 Copyright (c) 2026 Pratik Subedi. See [LICENSE](LICENSE).
 
-This covers `index.html`, `style.css`, `script.js`, `convert_kanji.py` and
-`convert_words.py` — everything written for this project.
+This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
+`convert_kanji.py` and `convert_words.py` — everything written for this project.
 
 ### Data — not MIT
 
