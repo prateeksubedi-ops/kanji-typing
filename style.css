@@ -624,10 +624,11 @@ header button {
     background-color: var(--bg);
 }
 
-/* ===== このサイトについて ===== */
+/* ===== このサイトについて / 設定 ===== */
 
 /* display を指定しているので hidden 属性用の指定も必ず書く。 */
-#about-panel[hidden] {
+#about-panel[hidden],
+#settings-panel[hidden] {
     display: none;
 }
 
@@ -636,7 +637,8 @@ header button {
    うしろの画面は隠していないだけなので、閉じればそのまま戻ってくる。
    z-index は ☰ のメニュー (20) と終了の確認 (10) より前。
    中身がはみ出したときは、ページではなくこの箱が縦にスクロールする。 */
-#about-panel {
+#about-panel,
+#settings-panel {
     position: fixed;
     inset: 0;
     z-index: 30;
@@ -646,7 +648,7 @@ header button {
     background-color: var(--bg);
 }
 
-.about-box {
+.panel-box {
     width: min(420px, 100%);
     box-sizing: border-box;
     margin: 0 auto;
@@ -655,7 +657,7 @@ header button {
 
 /* 見出しだけは中央、中身は左ぞろえ。クレジットは行が折り返すので、
    左ぞろえのほうが読みやすい。 */
-.about-box h1 {
+.panel-box h1 {
     margin: 0 0 14px;
     font-size: 24px;
     text-align: center;
@@ -670,7 +672,7 @@ header button {
 
 /* h2 の 18px では小見出しとして大きすぎるので、ここだけ小さくする。
    子孫セレクタ (0,1,1) なので素の h2 (0,0,1) に勝つ。 */
-.about-box h2 {
+.panel-box h2 {
     margin: 0 0 8px;
     font-size: 14px;
     letter-spacing: 1px;
@@ -693,8 +695,67 @@ header button {
     word-break: break-all;   /* 長い URL でスマホ幅をはみ出させない */
 }
 
-.about-box a {
+.panel-box a {
     color: var(--accent);
+}
+
+/* 設定パネルの中の小さな説明文。.about-lead より小さく、左ぞろえのまま。 */
+.panel-note {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--muted);
+}
+
+/* 言語のボタンは「えらんだ物に .selected が付く」ホーム画面と同じ動きなので、
+   .options の中に置いて見た目もそのまま借りている。
+   ただし 20px では नेपाली が大きすぎるので、少しだけ小さくする。 */
+#lang-options {
+    justify-content: flex-start;
+    margin-bottom: 10px;
+}
+
+#lang-options button {
+    font-size: 18px;
+    padding: 10px 18px;
+}
+
+/* ===== 答えの下の言語の切りかえ ===== */
+
+/* display を指定しているので hidden 属性用の指定も必ず書く。
+   言語を1つしかえらんでいないとき (= 切りかえる相手がいないとき) と、
+   まだ答えを見せていないときは、この行ごと消える。 */
+.lang-toggle[hidden] {
+    display: none;
+}
+
+.lang-toggle {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 6px;
+}
+
+/* 小さな「ふちだけのピル」。.nav-row のボタンと同じ考え方だが、
+   答えの横に置くものなので、もっと小さく・目立たなくする。 */
+.lang-toggle button {
+    padding: 3px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: inherit;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+/* 今出ている言語。 */
+.lang-toggle button.active {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--accent-text);
 }
 
 /* ===== 対戦の画面共通 ===== */

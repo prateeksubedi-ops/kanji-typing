@@ -21,6 +21,11 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
   the complete reading and the English meaning before moving on.
 - **Results screen** — 「正解 X / スキップ Y」 plus every skipped item listed with
   its readings and meanings, for review.
+- **翻訳の言語 (⚙)** — the meaning shown with an answer can be English, नेपाली,
+  or both. With both chosen, a small toggle under the readings switches between
+  them, on the game screens and in the results review. The choice is remembered
+  in `localStorage`. The Nepali table (`tr-ne.js`) is not written yet, so Nepali
+  currently shows 「翻訳なし」; it is loaded only when that language is chosen.
 - **Light and dark themes** — switched automatically from the OS setting via
   `prefers-color-scheme`. Works down to phone width.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
@@ -106,9 +111,10 @@ Each script prints its per-level counts when it runs.
 | --- | --- |
 | `index.html` | The whole page: every screen is a `<section>` toggled with `hidden` |
 | `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
-| `script.js` | All the solo game logic, plus `showScreen` and the ☰ menu |
+| `script.js` | All the solo game logic, plus `showScreen`, the ☰ menu and the ⚙ settings |
 | `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
 | `config.js` | Supabase URL and anon key (public by design) |
+| `tr-ne.js` | Nepali translations — **not written yet**; loaded at runtime only when नेपाली is chosen |
 | `data.js` | Generated kanji data (`kanjiLists`) |
 | `words.js` | Generated vocabulary data (`wordLists`) |
 | `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |

@@ -1617,6 +1617,7 @@ function drawRanking() {
 // (時間切れでとばした問題は出てこない)。
 function drawReview() {
     raceReview.textContent = "";
+    clearTranslations();   // script.js。下で、この画面の行を入れ直す
 
     answered.forEach(function (rec) {
         const row = document.createElement("div");
@@ -1638,8 +1639,7 @@ function drawReview() {
 
         const meaningSpan = document.createElement("span");
         meaningSpan.className = "skipped-meaning";
-        meaningSpan.textContent = meaningsText(rec.item);       // script.js
-        meaningSpan.hidden = rec.item.meanings.length === 0;
+        showTranslation(meaningSpan, rec.item);                 // script.js
 
         textWrap.append(readingSpan, meaningSpan);
         row.append(mark, kanjiSpan, textWrap);
@@ -1647,6 +1647,8 @@ function drawReview() {
     });
 
     raceReviewTitle.hidden = answeredCount() === 0;
+    // 行が1つも無ければ、言語の切りかえを出す意味も無い (script.js)
+    drawLangToggle(raceLangToggle, answeredCount() > 0);
 }
 
 // もう一度 はホストだけ。ホストが抜けて自分がホストになったら出す必要があるので、

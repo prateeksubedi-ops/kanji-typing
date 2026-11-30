@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
     <header>
@@ -78,6 +78,8 @@
         <p id="result"></p>
         <div id="word-answer" class="reveal">
             <p id="word-readings"></p>
+            <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
+            <div id="word-lang-toggle" class="lang-toggle" hidden></div>
             <p id="word-meanings" class="reveal-meanings"></p>
         </div>
     </section>
@@ -115,6 +117,8 @@
         <p id="kanji-result"></p>
         <div id="all-readings" class="reveal">
             <p id="reveal-readings"></p>
+            <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
+            <div id="kanji-lang-toggle" class="lang-toggle" hidden></div>
             <p id="reveal-meanings" class="reveal-meanings"></p>
         </div>
     </section>
@@ -124,6 +128,7 @@
         <p id="score"></p>
 
         <h2 id="skipped-title">スキップした漢字</h2>
+        <div id="summary-lang-toggle" class="lang-toggle" hidden></div>
         <div id="skipped-list"></div>
 
         <button id="home-btn">ホームへ</button>
@@ -240,6 +245,7 @@
         <div id="rank-list"></div>
 
         <h2 id="race-review-title">あなたの答え</h2>
+        <div id="race-lang-toggle" class="lang-toggle" hidden></div>
         <div id="race-review"></div>
 
         <p id="result-note" class="screen-note"></p>
@@ -260,6 +266,29 @@
         <p id="countdown-number">3</p>
     </div>
 
+    <!-- ⚙ → 設定。このサイトについて (下) とまったく同じつくり:
+         <section> ではないので showScreen は触らず、うしろの画面は
+         「おおわれているだけ」。ゲーム中に開いても何も止まらないし、
+         打ちかけの答えも消えない。 -->
+    <div id="settings-panel" hidden>
+        <div class="panel-box">
+            <h1>設定</h1>
+
+            <h2>翻訳の言語</h2>
+            <p class="panel-note">
+                答えを見せるときに出す意味の言語です。1つか2つえらべます。
+                2つえらぶと、答えの下で切りかえられます。
+            </p>
+            <div class="options" id="lang-options">
+                <button class="lang-btn" data-lang="en">English</button>
+                <button class="lang-btn" data-lang="ne">नेपाली</button>
+            </div>
+            <p id="lang-note" class="panel-note"></p>
+
+            <button id="settings-close" class="back-btn">戻る</button>
+        </div>
+    </div>
+
     <!-- ☰ → このサイトについて。画面全体をおおう小さなページ。
          <section> ではないので showScreen は触らない = うしろの画面はそのまま
          残っていて、閉じれば開いたときの画面にそのまま戻る。ゲーム中に開いても
@@ -267,7 +296,7 @@
          外のリンクは target="_blank" で別のタブに開く。同じタブで開いてしまうと
          ゲーム中にうっかり押した人のゲームが消えてしまう。 -->
     <div id="about-panel" hidden>
-        <div class="about-box">
+        <div class="panel-box">
             <h1>このサイトについて</h1>
             <p class="about-lead">
                 JLPTの単語と漢字の読みを、キーボードで打って覚えるサイトです。

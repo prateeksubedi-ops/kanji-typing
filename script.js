@@ -41,6 +41,16 @@ const prevBtn = document.getElementById("prev-btn");
 const nextBtn = document.getElementById("next-btn");
 const reviewTag = document.getElementById("review-tag");
 
+// ===== 翻訳の言語の切りかえ (答えの下に出る) =====
+// 4つとも中身は JS が作る。答えを見せている間だけ、2言語えらんでいれば出る。
+const wordLangToggle = document.getElementById("word-lang-toggle");
+const kanjiLangToggle = document.getElementById("kanji-lang-toggle");
+const summaryLangToggle = document.getElementById("summary-lang-toggle");
+const raceLangToggle = document.getElementById("race-lang-toggle");
+const langToggles = [
+    wordLangToggle, kanjiLangToggle, summaryLangToggle, raceLangToggle
+];
+
 // ===== 結果画面の要素 =====
 const summary = document.getElementById("summary");
 const score = document.getElementById("score");
@@ -268,6 +278,7 @@ startBtn.addEventListener("click", function () {
 
 // 新しいゲームを始めるときに、点数も振り返りも全部まっさらにする。
 function resetGameState() {
+    clearTranslations();
     index = 0;
     correctCount = 0;
     skippedItems = [];
@@ -297,6 +308,7 @@ function showWord() {
     setFeedback(result, "", "");
     wordReadings.textContent = "";
     wordMeanings.textContent = "";
+    drawLangToggle(wordLangToggle, false);   // 答えを見せていないので出さない
 
     // 次の問題なので、入力のロックを外してボタンの文字も戻す
     answer.readOnly = false;
@@ -315,8 +327,9 @@ function fillWordReveal(item, ok) {
     wordReadings.textContent = "";
     wordReadings.append(readingPart(item.readings.join("、"), ok));
 
-    wordMeanings.textContent = meaningsText(item);
-    wordMeanings.hidden = item.meanings.length === 0;
+    // 読みの下: 言語の切りかえ → 今の言語の意味
+    drawLangToggle(wordLangToggle, true);
+    showTranslation(wordMeanings, item);
 }
 
 // 単語モードで答えを見せる。正解のときもスキップのときも同じ見た目。
@@ -393,6 +406,7 @@ function showKanji() {
     setFeedback(kanjiResult, "", "");
     revealReadings.textContent = "";
     revealMeanings.textContent = "";
+    drawLangToggle(kanjiLangToggle, false);   // 答えを見せていないので出さない
 
     // 読みが無い方の行は隠す
     onRow.hidden = item.on.length === 0;
@@ -513,9 +527,10 @@ function fillKanjiReveal(item, onOk, kunOk) {
         revealReadings.append(readingPart("訓読み: " + item.kun.join("、"), kunOk));
     }
 
-    // 意味が無い漢字もあるので、その時は行ごと隠す
-    revealMeanings.textContent = meaningsText(item);
-    revealMeanings.hidden = item.meanings.length === 0;
+    // 読みの下: 言語の切りかえ → 今の言語の意味。
+    // 意味が無い漢字もあるので、その時は showTranslation が行ごと隠す。
+    drawLangToggle(kanjiLangToggle, true);
+    showTranslation(revealMeanings, item);
 }
 
 // 答えを見せる状態にする。正解のときも スキップのときも同じ見た目にする。
@@ -971,6 +986,294 @@ function closeAbout() {
 
 aboutClose.addEventListener("click", closeAbout);
 
+// ===== 設定 (⚙) =====
+// #settings-panel は <section> ではないので showScreen は触らない。
+// 「このサイトについて」とまったく同じつくりで、画面全体をおおうだけ:
+// うしろの画面は何も変わらないので、ゲーム中に開いても止まる物も消える物も無い。
+// 中身が不透明 (--bg) なのでヘッダーごと隠れる = 開いている間は 戻る しか押せず、
+// ☰ と ⚙ にも手が届かないので、メニューや このサイトについて とは同時に開かない。
+
+const settingsBtn = document.getElementById("settings-btn");
+const settingsPanel = document.getElementById("settings-panel");
+const settingsClose = document.getElementById("settings-close");
+const langButtons = document.querySelectorAll(".lang-btn");
+const langNote = document.getElementById("lang-note");
+
+function settingsOpen() {
+    return !settingsPanel.hidden;
+}
+
+function openSettings() {
+    closeMenu();
+    settingsPanel.hidden = false;
+    // 開いたらすぐ Esc / Enter で閉じられるように、戻る にカーソルを移す。
+    // 入力欄から離れるので、打った字が答えの欄に入ってしまうことも無い。
+    settingsClose.focus();
+}
+
+function closeSettings() {
+    settingsPanel.hidden = true;
+    // ゲームの途中なら、そのまま打ち続けられるようにカーソルを戻す。
+    if (gameVisible()) {
+        focusInput();
+    }
+}
+
+settingsBtn.addEventListener("click", openSettings);
+settingsClose.addEventListener("click", closeSettings);
+
+// ===== 翻訳の言語 =====
+// 答えを見せるときに出す「意味」の言語。1つか2つえらべて、2つのときは
+// 答えの下の小さなボタンで切りかえる。えらんだ内容は localStorage に残す。
+
+// えらべる言語。code は保存と tr-*.js のファイル名に使う。
+const LANGUAGES = [
+    { code: "en", label: "English" },
+    { code: "ne", label: "नेपाली" }
+];
+
+const LANG_KEY = "kanji-typing-langs";
+const NO_TRANSLATION = "翻訳なし";
+
+// えらんでいる言語。並び順はいつも LANGUAGES のとおり (押した順ではない)。
+let langs = ["en"];
+// 今出している言語。必ず langs の中の1つ。
+let activeLang = "en";
+
+// 言語を切りかえたときに書きかえる箱の一覧。
+// { box: 意味を入れる要素, item: その行の単語/漢字 } の組。
+// 画面を作り直すときは clearTranslations() で空にしてから入れ直す。
+let translationTargets = [];
+
+function langLabel(code) {
+    const found = LANGUAGES.find(function (l) {
+        return l.code === code;
+    });
+    return found ? found.label : code;
+}
+
+// localStorage は使えないことがある (プライベートウィンドウ、ブラウザの設定で
+// 切ってある、容量いっぱい など)。読み書きの両方を try/catch でくるんで、
+// だめなときは「既定のまま (English だけ)」で何事もなく動かす。
+function loadLangSettings() {
+    try {
+        const raw = localStorage.getItem(LANG_KEY);
+        if (raw) {
+            const saved = JSON.parse(raw) || {};
+            const picked = saved.langs || [];
+            // LANGUAGES の側から作ると、知らない code・重複・並び順が一度に片づく
+            const list = LANGUAGES.filter(function (l) {
+                return picked.indexOf(l.code) >= 0;
+            }).map(function (l) {
+                return l.code;
+            });
+
+            if (list.length > 0) {
+                langs = list;
+                activeLang = list.indexOf(saved.active) >= 0 ? saved.active : list[0];
+            }
+        }
+    } catch (e) {
+        // 読めない / 壊れている → 既定のまま
+    }
+
+    loadNepaliIfNeeded();
+    drawLangOptions();
+}
+
+function saveLangSettings() {
+    try {
+        localStorage.setItem(LANG_KEY, JSON.stringify({
+            langs: langs,
+            active: activeLang
+        }));
+    } catch (e) {
+        // 保存できなくても、開いている間はえらんだ設定で動く
+    }
+}
+
+// ===== ネパール語の対訳 (tr-ne.js) =====
+// tr-ne.js はまだ無い。ネパール語をえらんだときだけ <script> を足して読み込む。
+// 無ければ 404 になるだけで、ページは止まらない (「翻訳なし」が出る)。
+// ファイルに期待する形:
+//   const translationsNe = { "食べる": "खानु", "山": "पहाड" };
+// 値は文字列でも配列でもよい。単語と漢字で分けたいときは、この2つでもよい:
+//   const translationsNeWords = { ... };
+//   const translationsNeKanji = { ... };
+// const で宣言した変数は window に乗らないので window.translationsNe では
+// 見つからない。ファイルが無いときに ReferenceError にならない typeof で調べる。
+
+let nepaliAsked = false;   // 読み込みは1回だけ
+
+function loadNepaliIfNeeded() {
+    if (nepaliAsked || langs.indexOf("ne") < 0) {
+        return;
+    }
+    nepaliAsked = true;
+
+    const tag = document.createElement("script");
+    tag.src = "tr-ne.js";
+    // 読み込みより先に答えが出ていることもあるので、読めたら書き直す
+    tag.addEventListener("load", refreshTranslations);
+    document.body.append(tag);
+}
+
+// その item に合う対訳の表。単語モードと漢字モードで分けて書いてあれば
+// そちらを使い、1つにまとめてあれば translationsNe を使う。
+// item.readings があるのが単語 (itemReadingsText と同じ見分け方)。
+function nepaliTable(item) {
+    const isWord = Boolean(item.readings);
+
+    if (isWord && typeof translationsNeWords !== "undefined") {
+        return translationsNeWords;
+    }
+    if (!isWord && typeof translationsNeKanji !== "undefined") {
+        return translationsNeKanji;
+    }
+    if (typeof translationsNe !== "undefined") {
+        return translationsNe;
+    }
+    return null;   // tr-ne.js がまだ無い
+}
+
+// その言語でのこの単語/漢字の意味。
+// 英語は words.js / data.js に入っている意味そのまま。意味が無い物もあるので、
+// その時は空文字を返して行ごと隠してもらう (今までと同じ見た目)。
+// ネパール語はファイルか見出しが無ければ「翻訳なし」。
+function translationFor(item, lang) {
+    if (lang === "en") {
+        return item.meanings ? meaningsText(item) : "";
+    }
+
+    const table = nepaliTable(item);
+    const found = table ? table[item.kanji] : null;
+
+    if (!found) {
+        return NO_TRANSLATION;
+    }
+    return Array.isArray(found) ? found.join(", ") : found;
+}
+
+// 箱ひとつに、今の言語の意味を入れる。
+// あとで言語を切りかえたときに書き直せるように、箱と item の組を覚えておく。
+function showTranslation(box, item) {
+    translationTargets = translationTargets.filter(function (t) {
+        return t.box !== box;     // 同じ箱を二重に覚えない
+    });
+    translationTargets.push({ box: box, item: item });
+
+    fillTranslation(box, item);
+}
+
+function fillTranslation(box, item) {
+    const text = translationFor(item, activeLang);
+    box.textContent = text;
+    box.hidden = text === "";
+}
+
+// 画面を作り直す前に呼ぶ。消えた要素をいつまでも覚えておかないため。
+function clearTranslations() {
+    translationTargets = [];
+}
+
+// 言語の切りかえを作り直す。
+// show = 今その画面に答え (翻訳) が出ているか。出ていなければ行ごと消す。
+// 言語を1つしかえらんでいないときは、切りかえる相手がいないので出さない。
+// 「出ているか」を dataset に残しておくのは、設定で言語を2つにしたときに、
+// すでに出ている答えの下へ切りかえを足せるようにするため。
+function drawLangToggle(el, show) {
+    el.dataset.show = show ? "1" : "0";
+    el.textContent = "";
+    el.hidden = !show || langs.length < 2;
+
+    if (el.hidden) {
+        return;
+    }
+
+    langs.forEach(function (code) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = langLabel(code);
+        if (code === activeLang) {
+            b.className = "active";
+        }
+        b.addEventListener("click", function () {
+            setActiveLang(code);
+        });
+        el.append(b);
+    });
+}
+
+function setActiveLang(code) {
+    activeLang = code;
+    saveLangSettings();
+    refreshTranslations();
+}
+
+// 言語が変わった / tr-ne.js が読めたとき。
+// 今出ている翻訳の箱と、切りかえのボタンを全部書き直す。
+function refreshTranslations() {
+    translationTargets.forEach(function (t) {
+        fillTranslation(t.box, t.item);
+    });
+
+    langToggles.forEach(function (el) {
+        drawLangToggle(el, el.dataset.show === "1");
+    });
+}
+
+// ===== 設定の中の言語のボタン =====
+// ホーム画面のボタンとちがって「入れる / 外す」の付け外し。
+// ただし 0個にはできない (意味を何も出せなくなってしまう)。
+
+function drawLangOptions() {
+    langButtons.forEach(function (b) {
+        const on = langs.indexOf(b.dataset.lang) >= 0;
+        b.classList.toggle("selected", on);
+    });
+}
+
+function toggleLang(code) {
+    const before = langs;
+
+    if (before.indexOf(code) < 0) {
+        // LANGUAGES の側から作り直して、並び順をいつも同じにする
+        langs = LANGUAGES.filter(function (l) {
+            return l.code === code || before.indexOf(l.code) >= 0;
+        }).map(function (l) {
+            return l.code;
+        });
+        loadNepaliIfNeeded();
+    } else {
+        if (before.length === 1) {
+            langNote.textContent = "言語は1つはえらんでください";
+            return;
+        }
+        langs = before.filter(function (c) {
+            return c !== code;
+        });
+    }
+
+    // 外した言語を表示中だったら、残っている方に移る
+    if (langs.indexOf(activeLang) < 0) {
+        activeLang = langs[0];
+    }
+
+    langNote.textContent = "";
+    saveLangSettings();
+    drawLangOptions();
+    refreshTranslations();
+}
+
+langButtons.forEach(function (b) {
+    b.addEventListener("click", function () {
+        toggleLang(b.dataset.lang);
+    });
+});
+
+// 保存してあった設定を読む (ネパール語なら tr-ne.js もここで読み込む)
+loadLangSettings();
+
 // ===== キーボードショートカット =====
 // ゲームの画面が出ているときだけ効く。ホームと結果画面では何もしない。
 // IME で変換中のキーは変換の操作なので、そのままブラウザにわたす。
@@ -982,6 +1285,16 @@ function gameVisible() {
 document.addEventListener("keydown", function (event) {
     // IME で変換中のキーは変換の操作。Esc も変換の取り消しなので手を出さない。
     if (event.isComposing) {
+        return;
+    }
+
+    // 設定 が開いている間は Esc で閉じる。他のキーはブラウザにまかせる
+    // (このサイトについて と同じ考え方)。ゲームのショートカットはここで止まる。
+    if (settingsOpen()) {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            closeSettings();
+        }
         return;
     }
 
@@ -1216,6 +1529,7 @@ function itemReadingsText(item) {
 
 // 結果画面。単語モードと漢字モードの両方から呼ぶ。
 function showSummary() {
+    clearTranslations();   // ここから下で、この画面の行を入れ直す
     score.textContent = "正解 " + correctCount + " / スキップ " + skippedItems.length;
 
     // スキップしたものを復習用にならべる
@@ -1235,13 +1549,15 @@ function showSummary() {
 
         const meaningSpan = document.createElement("span");
         meaningSpan.className = "skipped-meaning";
-        meaningSpan.textContent = meaningsText(item);
-        meaningSpan.hidden = item.meanings.length === 0;
+        showTranslation(meaningSpan, item);
 
         textWrap.append(readingSpan, meaningSpan);
         row.append(kanjiSpan, textWrap);
         skippedList.append(row);
     });
+
+    // 行が1つも無ければ、言語の切りかえを出す意味も無い
+    drawLangToggle(summaryLangToggle, skippedItems.length > 0);
 
     // スキップが無ければ見出しも出さない
     skippedTitle.hidden = skippedItems.length === 0;

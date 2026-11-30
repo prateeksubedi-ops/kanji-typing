@@ -8,6 +8,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Files: index.html, style.css, script.js, versus.js, config.js,
   data.js + words.js (both generated), convert_kanji.py, convert_words.py,
   MULTIPLAYER.md, README.md, LICENSE, .gitignore, .vercelignore
+- `tr-ne.js` (Nepali translations) does NOT exist yet and is NOT in index.html:
+  script.js adds a `<script>` for it at runtime, only when ネパール語 is chosen
+  — see 「翻訳の言語」 below.
 - data.js and words.js are loaded BEFORE script.js in index.html.
 - Script order in index.html matters: data.js, words.js, script.js, then the
   Supabase UMD bundle (CDN), config.js, versus.js. versus.js calls into script.js
@@ -35,7 +38,8 @@ The user sees a JLPT word or kanji and types its reading in kana.
   `.header-side.header-right` (⚙ then ✕). The two sides are `flex: 1`, which is
   what keeps the counter in the true centre however many buttons a side holds.
   The counter and ✕ are `hidden` outside a game; ☰ and ⚙ are always there.
-  ☰ opens `#menu-panel` (対戦 / このサイトについて). ⚙ is still not functional.
+  ☰ opens `#menu-panel` (対戦 / このサイトについて); ⚙ opens `#settings-panel`
+  (翻訳の言語) — see 「翻訳の言語」 below.
 - Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
 - There is NO footer. The license credits required by KANJIDIC (EDRDG, CC BY-SA
@@ -71,8 +75,8 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
   `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell`,
-  `.review-tag`, `#quit-dialog`, `#menu-panel`, `#about-panel` and `#countdown`
-  each have an
+  `.review-tag`, `.lang-toggle`, `#quit-dialog`, `#menu-panel`, `#about-panel`,
+  `#settings-panel` and `#countdown` each have an
   explicit `[hidden] { display: none }` rule in style.css. Add one for any new
   element that sets `display` and gets toggled with `hidden`.
 
@@ -223,7 +227,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=7` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=8` — bump that when a CSS change seems to do nothing.
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -278,6 +282,79 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - The links carry `target="_blank" rel="noopener"`. In the same tab they would
   throw away a game in progress — a real risk now that the credits can be opened
   from inside one.
+- The box inside it is `.panel-box`, shared with `#settings-panel` (it used to be
+  `.about-box`). The overlay rules are shared too: `#about-panel, #settings-panel`
+  is one selector in style.css, and so is the `[hidden]` pair. A third panel of
+  this kind should join those selectors rather than copy them.
+
+## Done: 翻訳の言語 (⚙ の設定)
+The ⚙ button finally does something: it opens `#settings-panel`, which holds one
+setting — which language(s) the meaning is shown in when an answer is revealed.
+No API and no network call: English is the data already in words.js / data.js,
+and Nepali is a lookup table in a file that is not written yet.
+
+- `#settings-panel` is built exactly like `#about-panel` (see above): NOT a
+  `<section>`, so `showScreen` never touches it; a full-screen opaque `--bg`
+  overlay at `z-index: 30` that covers the header, so 戻る is the only way out.
+  Opening it mid-game pauses nothing and loses nothing — in 対戦 the clock keeps
+  running, which is the point. `openSettings()` focuses 戻る, `closeSettings()`
+  gives focus back with `focusInput()`. Esc closes it, and that check sits at the
+  top of the keydown listener next to the `aboutOpen()` one (same shape, same
+  `return` for every other key).
+- It can never be open together with the ☰ menu or このサイトについて: it covers
+  ☰ and ⚙, `openSettings()` closes the menu on the way in, and the quit dialog
+  swallows Esc and every click, so ⚙ is unreachable while that is up.
+
+### えらび方 (1つか2つ)
+- `LANGUAGES` is the whole list (`en` English / `ne` नेपाली) and the ONLY place a
+  language is named. The buttons live in `#lang-options`, a plain `.options` div,
+  so they borrow the home screen's `.selected` look for free.
+- They are a 付け外し (toggle), not 1択: `toggleLang()` adds or removes. 0 languages
+  is refused (`#lang-note` says so) — with none chosen there is nothing to show.
+- `langs` is always rebuilt from `LANGUAGES` by filtering, never by pushing. That
+  one line takes care of order, duplicates and unknown codes at the same time, so
+  the toggle's buttons never come out in the order they were clicked.
+- Saved in localStorage under `kanji-typing-langs` as `{ langs, active }`. Both
+  the read and the write are wrapped in try/catch: a private window or blocked
+  storage must fall back to the default (English only), not throw.
+
+### 答えの下の切りかえ
+- Four `.lang-toggle` divs, all built by `drawLangToggle(el, show)`:
+  `#word-lang-toggle`, `#kanji-lang-toggle`, `#summary-lang-toggle` (結果画面) and
+  `#race-lang-toggle` (対戦の結果). It is hidden unless BOTH are true: two
+  languages are chosen, and an answer is actually on screen.
+- **`show` is remembered in `el.dataset.show`.** Without it, choosing a second
+  language while an answer is already revealed could not add the toggle under it
+  — `refreshTranslations()` would not know whether that screen has a reveal.
+- The translation box is the SAME element that used to hold the English meanings
+  (`#word-meanings`, `#reveal-meanings`, `.skipped-meaning`), so nothing moved:
+  readings → toggle → meaning, and the single 次へ after a reveal is untouched.
+- `showTranslation(box, item)` fills a box AND remembers the `{ box, item }` pair
+  in `translationTargets`, which is what lets one click rewrite every box on the
+  screen (`refreshTranslations()`). The list is emptied by `clearTranslations()`
+  whenever a screen is rebuilt (`resetGameState`, `showSummary`, `drawReview`),
+  so it never holds elements that are gone.
+- 振り返り (前へ) goes through `fillWordReveal` / `fillKanjiReveal` like a normal
+  reveal, so review pages get the toggle with no extra code.
+
+### ネパール語 (tr-ne.js — まだ無い)
+- Loaded lazily: `loadNepaliIfNeeded()` appends `<script src="tr-ne.js">` the
+  first time ネパール語 is chosen (`nepaliAsked` keeps it to once). The file does
+  not exist yet, so today that is a 404 and nothing more — every lookup then
+  returns 「翻訳なし」 and the page carries on. Its `load` handler calls
+  `refreshTranslations()`, which covers the case where an answer was revealed
+  before the file arrived.
+- Expected shape: `const translationsNe = { "食べる": "खानु" }`, values either a
+  string or an array. `translationsNeWords` / `translationsNeKanji` may be used
+  instead when a form means different things as a word and as a kanji;
+  `nepaliTable(item)` prefers those and falls back to `translationsNe`.
+- **Checked with `typeof`, never `window.translationsNe`.** A top-level `const`
+  in a classic script does NOT become a window property, so the window lookup
+  would miss the table even when the file loaded; and a bare reference to a
+  missing file's variable throws ReferenceError. `typeof` is the one form that
+  gets both cases right.
+- 翻訳なし is only for Nepali. English with no meanings (2272 of the 超難 kanji)
+  keeps the old behaviour: empty string → `showTranslation` hides the row.
 
 ## Done: 対戦 ステップ1 (部屋とロビー) — versus.js
 Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
@@ -475,7 +552,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=7`.
+- `index.html` links `style.css?v=8`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
@@ -662,6 +739,10 @@ Nothing is refused on the host's settings screen any more.
 - Romaji input mode: user types romaji with IME off, site converts live to kana
   (like 寿司打). Auto-detect IME vs romaji in the same box. Accept variant spellings
   (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi), handle ん and っ.
+- `tr-ne.js`, the Nepali lookup table — the site already loads it when ネパール語
+  is chosen; until the file exists every word shows 「翻訳なし」. Adding another
+  language is `LANGUAGES` + one `<button class="lang-btn">` + a loader like
+  `loadNepaliIfNeeded()`.
 - Accounts and saved progress (Supabase) — nothing built yet.
 - Maybe trim 超難 (~10,000 very rare kanji) down by frequency ranking.
 - Timer, speed stats, mistake review.
