@@ -35,6 +35,7 @@ import random
 import re
 import sys
 import time
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -614,9 +615,37 @@ HEADER = """// 漢字タイピング — ネパール語の対訳 (translate.py 
 //   - word meanings come from Jonathan Waller's JLPT lists, CC BY
 // See README.md「License」.
 //
-// 単語 %d 語 / 漢字 %d 字。
+// 単語 %d 語 / 漢字 %d 字 (うち %d 字は、字形が同じ「互換漢字」なので
+// NFKC で直した方の訳をそのまま使っている)。
 // script.js は tr-ne.js を「ネパール語をえらんだときだけ」読み込む。
 """
+
+
+def fill_from_normalized(table, missing):
+    """Borrow a gloss for the kanji that came back without one.
+
+    data.js holds a few CJK compatibility ideographs: a second code point for
+    a character that looks exactly like an ordinary one (U+FA45 海 beside the
+    normal U+6D77 海, U+FA10 塚 beside U+585A 塚, and so on — 66 of them).
+    Asked about one of those, the model answers with the ordinary character as
+    the id, so the reply never matched the key it was asked about and the item
+    was counted as a failure. Asking again does not help; it is the same
+    character to anything but a byte comparison.
+
+    NFKC is exactly the mapping from the compatibility form to the ordinary
+    one, so where the ordinary form has a gloss, the variant can use it. Done
+    here rather than in the results file so that `write` stays repeatable and
+    the collected answers stay exactly as the model gave them.
+
+    Returns how many were filled in.
+    """
+    filled = 0
+    for key in missing:
+        plain = unicodedata.normalize("NFKC", key)
+        if plain != key and plain in table:
+            table[key] = table[plain]
+            filled = filled + 1
+    return filled
 
 
 def js_table(name, table):
@@ -633,13 +662,18 @@ def js_table(name, table):
 
 def cmd_write(args):
     results = load_results()
-    words = results["words"]
-    kanji = results["kanji"]
+    words = dict(results["words"])
+    # A copy: the borrowing below belongs to the file being written, not to
+    # the record of what the model actually answered.
+    kanji = dict(results["kanji"])
 
     if not words and not kanji:
         raise SystemExit("No results yet — run submit, then fetch.")
 
-    body = (HEADER % (MODEL, len(words), len(kanji))
+    left = missing_items(scope(args))
+    borrowed = fill_from_normalized(kanji, sorted(left["kanji"]))
+
+    body = (HEADER % (MODEL, len(words), len(kanji), borrowed)
             + "\n" + js_table("translationsNeWords", words)
             + "\n\n" + js_table("translationsNeKanji", kanji) + "\n")
 
@@ -648,12 +682,15 @@ def cmd_write(args):
     print("wrote %s — %d words / %d kanji, %.0f KB"
           % (os.path.basename(OUT_JS), len(words), len(kanji),
              len(body.encode("utf-8")) / 1024.0))
+    if borrowed:
+        print("%d kanji took the gloss of their NFKC-normalized form"
+              " (compatibility variants)" % borrowed)
 
-    left = missing_items(scope(args))
-    short = len(left["words"]) + len(left["kanji"])
+    short = (len([k for k in left["words"] if k not in words])
+             + len([k for k in left["kanji"] if k not in kanji]))
     if short:
-        print("%d items have no translation and are simply absent from the"
-              " file; the site shows 「翻訳なし」 for those." % short)
+        print("%d items still have no translation and are simply absent from"
+              " the file; the site shows 「翻訳なし」 for those." % short)
 
 
 # ===== sample =====

@@ -24,8 +24,9 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
 - **翻訳の言語 (⚙)** — the meaning shown with an answer can be English, नेपाली,
   or both. With both chosen, a small toggle under the readings switches between
   them, on the game screens and in the results review. The choice is remembered
-  in `localStorage`. The Nepali table (`tr-ne.js`) is not written yet, so Nepali
-  currently shows 「翻訳なし」; it is loaded only when that language is chosen.
+  in `localStorage`. The Nepali table (`tr-ne.js`, ~990 KB) is downloaded only
+  when that language is chosen; the two kanji it has no entry for show
+  「翻訳なし」.
 - **Light and dark themes** — switched automatically from the OS setting via
   `prefers-color-scheme`. Works down to phone width.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
@@ -114,7 +115,8 @@ Each script prints its per-level counts when it runs.
 | `script.js` | All the solo game logic, plus `showScreen`, the ☰ menu and the ⚙ settings |
 | `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
 | `config.js` | Supabase URL and anon key (public by design) |
-| `tr-ne.js` | Nepali translations — **not written yet**; loaded at runtime only when नेपाली is chosen |
+| `tr-ne.js` | Generated Nepali translations; loaded at runtime only when नेपाली is chosen |
+| `translate.py` | words.js + data.js → tr-ne.js, via the Claude Message Batches API |
 | `data.js` | Generated kanji data (`kanjiLists`) |
 | `words.js` | Generated vocabulary data (`wordLists`) |
 | `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |
@@ -168,7 +170,8 @@ carries obligations that MIT does not.
 Copyright (c) 2026 Pratik Subedi. See [LICENSE](LICENSE).
 
 This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
-`convert_kanji.py` and `convert_words.py` — everything written for this project.
+`convert_kanji.py`, `convert_words.py` and `translate.py` — everything written
+for this project.
 
 ### Data — not MIT
 
@@ -176,6 +179,7 @@ This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
 | --- | --- | --- |
 | `data.js`, `kanji.json`, `kanji-jouyou.json` | KANJIDIC (EDRDG) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `words.js`, `jlpt-csv/*.csv` | Jonathan Waller's JLPT lists ([tanos.co.uk](https://www.tanos.co.uk/jlpt/)) | CC BY |
+| `tr-ne.js` | the meanings in `data.js` **and** `words.js`, translated into Nepali | CC BY-SA 4.0 + CC BY |
 
 - **`data.js` is licensed CC BY-SA 4.0**, not MIT. It is generated from
   KANJIDIC, so it is a derivative work of a share-alike dataset. If you
@@ -185,6 +189,11 @@ This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
 - **`words.js` is derived from Jonathan Waller's CC BY lists**, so
   redistributing it requires crediting him. CC BY has no share-alike condition,
   so it does not constrain what license you put on your own work around it.
+- **`tr-ne.js` is a translation of the meanings in both**, so it carries both
+  sets of obligations: credit EDRDG and Jonathan Waller, and release it under
+  CC BY-SA 4.0. A translation is a derivative work; putting it through a
+  machine translator does not reset its license. `translate.py` itself is MIT —
+  it is code, and it contains none of the data.
 - The same applies to the source files those two are generated from:
   `kanji.json` and `kanji-jouyou.json` (via kanji-data) and the CSVs in
   `jlpt-csv/` (via open-anki-jlpt-decks). The kanji-data and
@@ -192,5 +201,5 @@ This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
   work, not the underlying dictionary data, which stays under the licenses
   above.
 
-In short: take the code under MIT, but keep `data.js` and `words.js` under the
-licenses of the dictionaries they come from.
+In short: take the code under MIT, but keep `data.js`, `words.js` and
+`tr-ne.js` under the licenses of the dictionaries they come from.

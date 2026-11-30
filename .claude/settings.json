@@ -3,6 +3,8 @@
     "deny": [
       "Read(./data.js)",
       "Read(./words.js)",
+      "Read(./tr-ne.js)",
+      "Read(./translate-results.json)",
       "Read(./kanji.json)",
       "Read(./kanji-jouyou.json)",
       "Read(./jlpt-csv/**)"
