@@ -35,11 +35,13 @@ The user sees a JLPT word or kanji and types its reading in kana.
   `.header-side.header-right` (⚙ then ✕). The two sides are `flex: 1`, which is
   what keeps the counter in the true centre however many buttons a side holds.
   The counter and ✕ are `hidden` outside a game; ☰ and ⚙ are always there.
-  ☰ now opens `#menu-panel` (one item: 対戦). ⚙ is still not functional.
+  ☰ opens `#menu-panel` (対戦 / このサイトについて). ⚙ is still not functional.
 - Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
-- Footer crediting KANJIDIC (EDRDG, CC BY-SA 4.0) and the JLPT vocabulary lists by
-  Jonathan Waller (tanos.co.uk, CC BY) — required by those licenses.
+- There is NO footer. The license credits required by KANJIDIC (EDRDG, CC BY-SA
+  4.0) and Jonathan Waller's JLPT lists (tanos.co.uk, CC BY) live in
+  `#about-panel` — see 「このサイトについて」 below. They are a license
+  obligation, so they have to stay reachable from every screen (the ☰ menu is).
 
 ## Done
 - Home screen UI with selectable buttons (.selected class), custom count input
@@ -69,7 +71,8 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
   `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell`,
-  `.review-tag`, `#quit-dialog`, `#menu-panel` and `#countdown` each have an
+  `.review-tag`, `#quit-dialog`, `#menu-panel`, `#about-panel` and `#countdown`
+  each have an
   explicit `[hidden] { display: none }` rule in style.css. Add one for any new
   element that sets `display` and gets toggled with `hidden`.
 
@@ -201,10 +204,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
 
 ## Done: ゲーム画面のレイアウト
 - `body` is a flex column with `min-height: 100vh` and `box-sizing: border-box`
-  (the padding has to count toward the height). That is what lets
-  `footer { margin-top: auto }` push the footer to the BOTTOM of the page instead
-  of leaving it right under the game. The footer also keeps `padding: 48px 20px 20px`
-  so it never touches the shortcut hints when the content is tall.
+  (the padding has to count toward the height). The `min-height` is what keeps the
+  background covering the whole viewport when a screen is short. It used to also
+  feed `footer { margin-top: auto }`; the footer is gone, but nothing else changed,
+  so the rule stays as it is.
 - `.nav-row` is a 3-column grid (`repeat(3, 1fr)`), `width: min(300px, 100%)`,
   `margin: 24px auto 0`. Grid, not flex+wrap, for three reasons: the buttons are
   always the same width, hiding the わからない cell during 振り返り leaves 前へ / 次へ
@@ -220,7 +223,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=3` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=7` — bump that when a CSS change seems to do nothing.
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -248,6 +251,33 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - `.dialog-buttons button:focus` is `:focus`, not `:focus-visible`, so the ring shows
   even when the box was opened by clicking ✕ with the mouse.
 - New colours `--overlay` / `--dialog-bg` are defined in BOTH `:root` blocks.
+
+## Done: このサイトについて (☰ メニュー)
+- ☰ → 「このサイトについて」 opens `#about-panel`: the site description, the data
+  credits (KANJIDIC / Jonathan Waller / kanji-data / open-anki-jlpt-decks) and a
+  link to the GitHub repo. This is where the footer's credits went, and the
+  licenses require them, so don't drop them.
+- **It is NOT a `<section>`**, so `showScreen` never touches it. The screen
+  underneath stays exactly as it was and is only covered up: closing it needs no
+  "where did I come from" bookkeeping, because nothing was changed. That is also
+  what makes it safe to open mid-game — nothing pauses, nothing is lost, and in
+  対戦 the clock keeps running (opening a panel must not be a way to stop it).
+- It is a full-screen `position: fixed` overlay on an opaque `--bg` (not
+  `--overlay`): it covers the header too, so 戻る is the only thing you can press
+  while it is open. `z-index: 30` puts it above `#menu-panel` (20) and
+  `#quit-dialog` (10). Those two can never be open at the same time as it anyway
+  — the menu closes itself on the way in, and the quit dialog swallows both Esc
+  and every click, so ☰ is unreachable while it is up.
+- `openAbout()` moves focus to 戻る, so typing can't land in the answer box behind
+  it. `closeAbout()` gives focus back with `focusInput()` when a game screen is
+  visible — the half-typed answer is still sitting in the input, untouched.
+- Esc closes it. That check sits at the VERY TOP of the keydown listener (after
+  `isComposing`, before `menuOpen` and `quitOpen`) and `return`s for every other
+  key, which is what stops Enter / Ctrl+J / Esc→終了 from reaching the game.
+  Esc is `preventDefault`ed; nothing else is, so Tab still walks the links.
+- The links carry `target="_blank" rel="noopener"`. In the same tab they would
+  throw away a game in progress — a real risk now that the credits can be opened
+  from inside one.
 
 ## Done: 対戦 ステップ1 (部屋とロビー) — versus.js
 Read `MULTIPLAYER.md` first; it is the spec and it still describes the whole
@@ -445,7 +475,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=6`.
+- `index.html` links `style.css?v=7`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
@@ -616,8 +646,9 @@ Nothing is refused on the host's settings screen any more.
   derivative — share-alike, so anything built from it inherits that) and
   words.js is CC BY (Jonathan Waller's lists). MIT does not cover either.
   README.md's「License」section is the authoritative statement; keep it accurate.
-- README.md carries the required license credits and must keep matching the
-  footer in index.html. The chain is longer than it looks: kanji.json comes from
+- README.md carries the required license credits and must keep matching
+  `#about-panel` in index.html (they used to live in a footer; they do not any
+  more). The chain is longer than it looks: kanji.json comes from
   kanji-data (MIT) but the data in it is KANJIDIC (EDRDG, CC BY-SA 4.0), and the
   CSVs come from open-anki-jlpt-decks (Jonathan Waller's lists, CC BY).
 - Supabase: used by 対戦 for Realtime only (no tables, no auth). Accounts and

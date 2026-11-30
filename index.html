@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
     <header>
@@ -21,6 +21,7 @@
     <!-- ☰ のメニュー。☰ を押すと出て、外を押すと閉じる。 -->
     <div id="menu-panel" hidden>
         <button id="menu-versus">対戦</button>
+        <button id="menu-about">このサイトについて</button>
     </div>
 
     <section id="home">
@@ -259,6 +260,54 @@
         <p id="countdown-number">3</p>
     </div>
 
+    <!-- ☰ → このサイトについて。画面全体をおおう小さなページ。
+         <section> ではないので showScreen は触らない = うしろの画面はそのまま
+         残っていて、閉じれば開いたときの画面にそのまま戻る。ゲーム中に開いても
+         何も止まらないし、打ちかけの答えも消えない。
+         外のリンクは target="_blank" で別のタブに開く。同じタブで開いてしまうと
+         ゲーム中にうっかり押した人のゲームが消えてしまう。 -->
+    <div id="about-panel" hidden>
+        <div class="about-box">
+            <h1>このサイトについて</h1>
+            <p class="about-lead">
+                JLPTの単語と漢字の読みを、キーボードで打って覚えるサイトです。
+            </p>
+
+            <h2>データ</h2>
+            <ul class="about-credits">
+                <li>
+                    漢字の読み:
+                    <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project"
+                       target="_blank" rel="noopener">KANJIDIC</a>
+                    (&copy; EDRDG,
+                    <a href="https://creativecommons.org/licenses/by-sa/4.0/"
+                       target="_blank" rel="noopener">CC BY-SA 4.0</a>)
+                </li>
+                <li>
+                    Vocabulary: JLPT lists by Jonathan Waller
+                    (<a href="https://www.tanos.co.uk/jlpt/"
+                        target="_blank" rel="noopener">tanos.co.uk</a>, CC BY)
+                </li>
+                <li>
+                    データ提供:
+                    <a href="https://github.com/davidluzgouveia/kanji-data"
+                       target="_blank" rel="noopener">kanji-data</a>
+                    /
+                    <a href="https://github.com/jamsinclair/open-anki-jlpt-decks"
+                       target="_blank" rel="noopener">open-anki-jlpt-decks</a>
+                </li>
+            </ul>
+
+            <h2>ソースコード</h2>
+            <p class="about-link">
+                <a href="https://github.com/prateeksubedi-ops/kanji-typing"
+                   target="_blank" rel="noopener">github.com/prateeksubedi-ops/kanji-typing</a>
+            </p>
+
+            <button id="about-close" class="back-btn">戻る</button>
+        </div>
+    </div>
+
     <!-- ゲームを終了しますか？ の確認。ゲーム中に ✕ か Esc で出す。 -->
     <div id="quit-dialog" hidden>
         <div class="dialog" role="dialog" aria-modal="true"
@@ -271,21 +320,6 @@
             </div>
         </div>
     </div>
-
-    <footer>
-        漢字の読みデータ:
-        <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC</a>
-        (&copy; EDRDG,
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
-        <br>
-        Vocabulary: JLPT lists by Jonathan Waller
-        (<a href="https://www.tanos.co.uk/jlpt/">tanos.co.uk</a>, CC BY)
-        <br>
-        データ提供:
-        <a href="https://github.com/davidluzgouveia/kanji-data">kanji-data</a>
-        /
-        <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">open-anki-jlpt-decks</a>
-    </footer>
 
     <script src="data.js"></script>
     <script src="words.js"></script>

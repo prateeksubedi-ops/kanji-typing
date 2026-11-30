@@ -894,11 +894,12 @@ quitDialog.addEventListener("click", function (event) {
 });
 
 // ===== ☰ のメニュー =====
-// 今は「対戦」だけ。外を押すか Esc で閉じる。
+// 「対戦」と「このサイトについて」。外を押すか Esc で閉じる。
 
 const menuBtn = document.getElementById("menu-btn");
 const menuPanel = document.getElementById("menu-panel");
 const menuVersus = document.getElementById("menu-versus");
+const menuAbout = document.getElementById("menu-about");
 
 function menuOpen() {
     return !menuPanel.hidden;
@@ -927,12 +928,48 @@ menuVersus.addEventListener("click", function () {
     openVersus();   // versus.js
 });
 
+menuAbout.addEventListener("click", function () {
+    closeMenu();
+    openAbout();
+});
+
 // メニューの外を押したら閉じる
 document.addEventListener("click", function (event) {
     if (menuOpen() && !menuPanel.contains(event.target)) {
         closeMenu();
     }
 });
+
+// ===== このサイトについて =====
+// #about-panel は <section> ではないので showScreen は触らない。つまり
+// うしろの画面は「隠れているだけ」で、閉じれば開いたときの画面にそのまま戻る。
+// ゲーム中に開いても、止まるものも消えるものも何も無い (タイマーも動き続ける)。
+
+const aboutPanel = document.getElementById("about-panel");
+const aboutClose = document.getElementById("about-close");
+
+function aboutOpen() {
+    return !aboutPanel.hidden;
+}
+
+function openAbout() {
+    aboutPanel.hidden = false;
+    // 開いたらすぐ Enter / Esc で閉じられるように、戻る にカーソルを移す。
+    // 入力欄からカーソルが離れるので、開いている間に打った字が
+    // 答えの欄に入ってしまうことも無い。
+    aboutClose.focus();
+}
+
+function closeAbout() {
+    aboutPanel.hidden = true;
+    // ゲームの途中で開いていたなら、そのまま打ち続けられるように戻す。
+    // 打ちかけの答えは消えていない (画面を隠していないので入力欄はそのまま)。
+    if (gameVisible()) {
+        focusInput();
+    }
+}
+
+aboutClose.addEventListener("click", closeAbout);
 
 // ===== キーボードショートカット =====
 // ゲームの画面が出ているときだけ効く。ホームと結果画面では何もしない。
@@ -945,6 +982,17 @@ function gameVisible() {
 document.addEventListener("keydown", function (event) {
     // IME で変換中のキーは変換の操作。Esc も変換の取り消しなので手を出さない。
     if (event.isComposing) {
+        return;
+    }
+
+    // このサイトについて が開いている間は Esc で閉じる。他のキーは、
+    // リンクをたどる Tab などブラウザにまかせたいので preventDefault はしない。
+    // ゲームのショートカットはここで全部止まる。
+    if (aboutOpen()) {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            closeAbout();
+        }
         return;
     }
 

@@ -148,8 +148,8 @@ that data has to be shared under the same terms.
   [**open-anki-jlpt-decks**](https://github.com/jamsinclair/open-anki-jlpt-decks)
   by Jamie Sinclair, which is where the CSVs in `jlpt-csv/` come from.
 
-These credits also appear in the footer of the site itself, as the licenses
-require.
+These credits also appear in the site itself, as the licenses require: ☰ →
+「このサイトについて」, which is reachable from every screen.
 
 ## License
 

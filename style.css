@@ -95,8 +95,7 @@
 /* ===== ページ全体 ===== */
 
 /* ページを「縦にならぶ箱」にして、高さは画面いっぱいを最低ラインにする。
-   こうしておくと footer の margin-top: auto が余った高さを全部すい取って、
-   フッターがゲームのすぐ下ではなく、ページの一番下に行く。
+   中身が短くても背景が画面いっぱいになるのはこの min-height のため。
    padding を高さに含めたいので box-sizing: border-box。 */
 body {
     font-family: sans-serif;
@@ -625,6 +624,79 @@ header button {
     background-color: var(--bg);
 }
 
+/* ===== このサイトについて ===== */
+
+/* display を指定しているので hidden 属性用の指定も必ず書く。 */
+#about-panel[hidden] {
+    display: none;
+}
+
+/* 画面全体をおおう「小さなページ」。背景が透けない var(--bg) なので
+   ヘッダーもろとも隠れる = 開いている間は 戻る しか押せない。
+   うしろの画面は隠していないだけなので、閉じればそのまま戻ってくる。
+   z-index は ☰ のメニュー (20) と終了の確認 (10) より前。
+   中身がはみ出したときは、ページではなくこの箱が縦にスクロールする。 */
+#about-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: block;
+    overflow-y: auto;
+    padding: 40px 16px;
+    background-color: var(--bg);
+}
+
+.about-box {
+    width: min(420px, 100%);
+    box-sizing: border-box;
+    margin: 0 auto;
+    text-align: left;   /* body の text-align: center を打ち消す */
+}
+
+/* 見出しだけは中央、中身は左ぞろえ。クレジットは行が折り返すので、
+   左ぞろえのほうが読みやすい。 */
+.about-box h1 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    text-align: center;
+}
+
+.about-lead {
+    margin: 0 0 30px;
+    font-size: 15px;
+    line-height: 1.7;
+    text-align: center;
+}
+
+/* h2 の 18px では小見出しとして大きすぎるので、ここだけ小さくする。
+   子孫セレクタ (0,1,1) なので素の h2 (0,0,1) に勝つ。 */
+.about-box h2 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    letter-spacing: 1px;
+}
+
+.about-credits {
+    margin: 0 0 26px;
+    padding-left: 22px;
+}
+
+.about-credits li,
+.about-link {
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--muted);
+}
+
+.about-link {
+    margin: 0 0 8px;
+    word-break: break-all;   /* 長い URL でスマホ幅をはみ出させない */
+}
+
+.about-box a {
+    color: var(--accent);
+}
+
 /* ===== 対戦の画面共通 ===== */
 
 /* 画面の下に出す一行。setStatus() がこの 2つを付け替える。 */
@@ -1004,22 +1076,6 @@ header button {
 
 #race-review-title[hidden] {
     display: none;
-}
-
-/* ===== フッター ===== */
-
-/* margin-top: auto = 余った高さを全部ここで使う → ページの一番下に行く。
-   中身が多くて余りが無いときのために、上の padding で 48px は必ず空ける。 */
-footer {
-    margin-top: auto;
-    padding: 48px 20px 20px;
-    font-size: 13px;
-    color: var(--muted);
-    opacity: 0.8;
-}
-
-footer a {
-    color: var(--muted);
 }
 
 /* ===== スマホ幅 ===== */
