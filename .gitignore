@@ -12,6 +12,11 @@ node_modules/
 __pycache__/
 *.pyc
 
+# translate.py working files (batch ids + collected translations).
+# tr-ne.js IS committed; these two are just scaffolding to rebuild it.
+translate-state.json
+translate-results.json
+
 # OS junk
 Thumbs.db
 .DS_Store
