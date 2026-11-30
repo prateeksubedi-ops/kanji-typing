@@ -1217,3 +1217,77 @@ header button {
         font-size: 28px;
     }
 }
+
+/* ===== AI (Claude) の意味と例文 ===== */
+
+/* display を指定する要素なので、hidden の分も必ず書く
+   (ブラウザ標準の [hidden] はクラスの display に負ける)。 */
+.ai-box[hidden],
+.ai-actions button[hidden] {
+    display: none;
+}
+
+.ai-box {
+    display: block;
+    margin: 14px auto 0;
+    max-width: 420px;
+}
+
+/* 例文。「日本語の文 / その訳」の2行を1つの文字列で持っているので、
+   改行をそのまま出す pre-line にする。 */
+.ai-example {
+    white-space: pre-line;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--muted);
+}
+
+.ai-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* 言語の切りかえ (.lang-toggle button) と同じ「ふちだけのピル」。
+   答えのじゃまをしないように小さくしてある。 */
+.ai-actions button {
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: inherit;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.ai-actions button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* AI が作ったものだと分かるふだ。意味と例文の後ろに付く。 */
+.ai-tag {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--muted);
+    opacity: 0.9;
+}
+
+/* 「取得できませんでした」。出ているものは消さずに、下に足すだけ。 */
+.ai-note {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--ng);
+}
+
+.ai-note[hidden] {
+    display: none;
+}

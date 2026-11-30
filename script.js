@@ -309,6 +309,7 @@ function showWord() {
     wordReadings.textContent = "";
     wordMeanings.textContent = "";
     drawLangToggle(wordLangToggle, false);   // 答えを見せていないので出さない
+    aiClear("word");                         // AI の意味・例文も片づける
 
     // 次の問題なので、入力のロックを外してボタンの文字も戻す
     answer.readOnly = false;
@@ -327,9 +328,10 @@ function fillWordReveal(item, ok) {
     wordReadings.textContent = "";
     wordReadings.append(readingPart(item.readings.join("、"), ok));
 
-    // 読みの下: 言語の切りかえ → 今の言語の意味
+    // 読みの下: 言語の切りかえ → 今の言語の意味 → AI の例文とボタン
     drawLangToggle(wordLangToggle, true);
     showTranslation(wordMeanings, item);
+    aiReveal(item, "word");
 }
 
 // 単語モードで答えを見せる。正解のときもスキップのときも同じ見た目。
@@ -407,6 +409,7 @@ function showKanji() {
     revealReadings.textContent = "";
     revealMeanings.textContent = "";
     drawLangToggle(kanjiLangToggle, false);   // 答えを見せていないので出さない
+    aiClear("kanji");                        // AI の意味・例文も片づける
 
     // 読みが無い方の行は隠す
     onRow.hidden = item.on.length === 0;
@@ -531,6 +534,7 @@ function fillKanjiReveal(item, onOk, kunOk) {
     // 意味が無い漢字もあるので、その時は showTranslation が行ごと隠す。
     drawLangToggle(kanjiLangToggle, true);
     showTranslation(revealMeanings, item);
+    aiReveal(item, "kanji");
 }
 
 // 答えを見せる状態にする。正解のときも スキップのときも同じ見た目にする。
@@ -1165,10 +1169,19 @@ function showTranslation(box, item) {
     fillTranslation(box, item);
 }
 
+// AI で作り直した意味があれば、もとの意味の代わりにそれを出して、
+// 「AIによる」のふだを付ける。無ければ今までどおり words.js / data.js /
+// tr-ne.js の意味。どちらも空なら行ごと隠す。
 function fillTranslation(box, item) {
-    const text = translationFor(item, activeLang);
+    const fromAi = aiTranslation(item, activeLang);
+    const text = fromAi || translationFor(item, activeLang);
+
     box.textContent = text;
     box.hidden = text === "";
+
+    if (fromAi) {
+        box.append(aiTag());   // ai.js
+    }
 }
 
 // 画面を作り直す前に呼ぶ。消えた要素をいつまでも覚えておかないため。
@@ -1220,6 +1233,43 @@ function refreshTranslations() {
     langToggles.forEach(function (el) {
         drawLangToggle(el, el.dataset.show === "1");
     });
+
+    // AI の意味・例文も言語ごとに別なので、新しい言語のぶんを出し直す
+    aiRedraw();
+}
+
+// ===== ai.js とのつなぎ目 =====
+// AI の意味と例文 (Supabase + Claude) は ai.js にある。ai.js はいちばん
+// 最後に読むので、読めていないこともある (ファイルが無い、通信が切れた)。
+// そのときは「AI の機能が無いだけ」で、ゲームはそのまま動く。
+// window には乗らないので typeof で調べる (tr-ne.js と同じ理由)。
+
+// 答えを見せたとき。mode は "word" か "kanji"。
+function aiReveal(item, mode) {
+    if (typeof aiShowFor === "function") {
+        aiShowFor(item, mode);
+    }
+}
+
+// 次の問題にうつるとき。
+function aiClear(mode) {
+    if (typeof aiHideFor === "function") {
+        aiHideFor(mode);
+    }
+}
+
+// AI で作り直した意味。無ければ null。
+function aiTranslation(item, lang) {
+    return typeof aiSavedTranslation === "function"
+        ? aiSavedTranslation(item, lang)
+        : null;
+}
+
+// 言語が変わったとき。
+function aiRedraw() {
+    if (typeof aiRefresh === "function") {
+        aiRefresh();
+    }
 }
 
 // ===== 設定の中の言語のボタン =====

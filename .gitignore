@@ -8,6 +8,10 @@ node_modules/
 # Vercel
 .vercel/
 
+# Supabase CLI scratch (supabase/ itself IS committed: SQL + Edge Function)
+supabase/.temp/
+supabase/.branches/
+
 # Python
 __pycache__/
 *.pyc

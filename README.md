@@ -27,6 +27,15 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
   in `localStorage`. The Nepali table (`tr-ne.js`, ~990 KB) is downloaded only
   when that language is chosen; the two kanji it has no entry for show
   「翻訳なし」.
+- **AI で作る意味と例文** — on the reveal, two small buttons sit under the
+  meaning. 「AIで再生成」 asks Claude for a fresh gloss in the language you are
+  showing (English too), and 「例文を作る」 asks for one short Japanese sentence
+  using the word plus its translation. Anything Claude has produced is labelled
+  「AIによる」 and is saved, so the next person to meet that word sees it with no
+  wait and no second API call; a saved gloss replaces the built-in meaning. If
+  it cannot be fetched, 「取得できませんでした」 appears and whatever was already
+  on screen stays put. Needs the Supabase setup below; without it the buttons
+  simply do not appear, and nothing else changes. Not shown during 対戦.
 - **Light and dark themes** — switched automatically from the OS setting via
   `prefers-color-scheme`. Works down to phone width.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
@@ -66,6 +75,47 @@ Nothing has to be configured in the Supabase dashboard — 対戦 uses Realtime
 only (Presence and Broadcast), with no database tables and no accounts. The anon
 key is designed to be public and is served to the browser; the `service_role`
 key must never go in this file.
+
+### AI content setup (optional)
+
+The 再生成 / 例文を作る buttons need one table and one Edge Function in the same
+Supabase project. Everything they need is in `supabase/`. The site works without
+them — the buttons just stay hidden.
+
+1. **Create the table.** Paste `supabase/ai_content.sql` into the Supabase
+   dashboard's SQL Editor and run it once. It creates `ai_content` with RLS on:
+   anyone may `SELECT`, and there is deliberately no write policy, so the
+   browser can read what has been generated but cannot write to it.
+
+2. **Store the Claude API key as a secret** (replace the placeholder with your
+   own key — it is never served to the browser):
+
+   ```sh
+   npx supabase login
+   npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-... --project-ref wcobnpuddgbsvrgklbyy
+   ```
+
+3. **Deploy the function:**
+
+   ```sh
+   npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
+   ```
+
+The function is the only thing that calls Claude and the only thing that writes
+to the table — it uses the `service_role` key, which Supabase injects into the
+function's environment and which never leaves the server. It refuses any
+`item_key` that is not in this site's own word/kanji lists (the lists are
+compiled into `supabase/functions/ai/keys.ts`) and any language other than `en`
+and `ne`, so it cannot be used as a general-purpose Claude proxy. There is no
+rate limiting.
+
+Regenerate `keys.ts` and redeploy the function after changing `data.js` or
+`words.js`:
+
+```sh
+python convert_keys.py
+npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
+```
 
 ## Regenerating the data
 
@@ -114,6 +164,7 @@ Each script prints its per-level counts when it runs.
 | `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
 | `script.js` | All the solo game logic, plus `showScreen`, the ☰ menu and the ⚙ settings |
 | `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
+| `ai.js` | The 再生成 / 例文を作る buttons; reads `ai_content`, calls the `ai` function |
 | `config.js` | Supabase URL and anon key (public by design) |
 | `tr-ne.js` | Generated Nepali translations; loaded at runtime only when नेपाली is chosen |
 | `translate.py` | words.js + data.js → tr-ne.js, via the Claude Message Batches API |
@@ -121,13 +172,18 @@ Each script prints its per-level counts when it runs.
 | `words.js` | Generated vocabulary data (`wordLists`) |
 | `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |
 | `convert_words.py` | jlpt-csv/*.csv → words.js |
+| `convert_keys.py` | data.js + words.js → supabase/functions/ai/keys.ts |
+| `supabase/ai_content.sql` | The `ai_content` table and its RLS policy |
+| `supabase/functions/ai/` | The Edge Function that calls Claude and writes the table |
 | `kanji.json`, `kanji-jouyou.json` | Source kanji data (from kanji-data, see below) |
 | `jlpt-csv/` | Source vocabulary CSVs (from open-anki-jlpt-decks, see below) |
 | `CLAUDE.md` | Working notes on how the project is put together |
 | `MULTIPLAYER.md` | The 対戦 spec (only step 1 of it is built) |
 
-`data.js` and `words.js` are loaded **before** `script.js`, and `versus.js` after
-it (it uses helpers defined there).
+`data.js` and `words.js` are loaded **before** `script.js`; `versus.js` comes
+after it (it uses helpers defined there) and `ai.js` after that (it uses
+`getClient()` from `versus.js`). Nothing in `supabase/` is served to the
+browser — it is deployed to Supabase instead.
 
 ## Data sources and licenses
 
@@ -169,9 +225,9 @@ carries obligations that MIT does not.
 
 Copyright (c) 2026 Pratik Subedi. See [LICENSE](LICENSE).
 
-This covers `index.html`, `style.css`, `script.js`, `versus.js`, `config.js`,
-`convert_kanji.py`, `convert_words.py` and `translate.py` — everything written
-for this project.
+This covers `index.html`, `style.css`, `script.js`, `versus.js`, `ai.js`,
+`config.js`, `convert_kanji.py`, `convert_words.py`, `convert_keys.py`,
+`translate.py` and `supabase/` — everything written for this project.
 
 ### Data — not MIT
 
@@ -180,6 +236,7 @@ for this project.
 | `data.js`, `kanji.json`, `kanji-jouyou.json` | KANJIDIC (EDRDG) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `words.js`, `jlpt-csv/*.csv` | Jonathan Waller's JLPT lists ([tanos.co.uk](https://www.tanos.co.uk/jlpt/)) | CC BY |
 | `tr-ne.js` | the meanings in `data.js` **and** `words.js`, translated into Nepali | CC BY-SA 4.0 + CC BY |
+| `supabase/functions/ai/keys.ts` | the headwords of `data.js` **and** `words.js` | CC BY-SA 4.0 + CC BY |
 
 - **`data.js` is licensed CC BY-SA 4.0**, not MIT. It is generated from
   KANJIDIC, so it is a derivative work of a share-alike dataset. If you
@@ -194,6 +251,16 @@ for this project.
   CC BY-SA 4.0. A translation is a derivative work; putting it through a
   machine translator does not reset its license. `translate.py` itself is MIT —
   it is code, and it contains none of the data.
+- **`supabase/functions/ai/keys.ts` is the list of headwords** extracted from
+  those same two files, so it is treated the same way. It carries no readings
+  and no meanings — it exists only so the Edge Function can tell whether a
+  request names one of this site's own entries.
+- **The glosses and example sentences Claude generates are not in this
+  repository.** They are written to the `ai_content` table in whoever's Supabase
+  project is configured, and they are produced from the Japanese word alone —
+  the Edge Function is never sent the meanings from `data.js` or `words.js`, so
+  they are not a derivative of either dataset. They are, however, machine
+  output: treat them as a convenience, not as dictionary data.
 - The same applies to the source files those two are generated from:
   `kanji.json` and `kanji-jouyou.json` (via kanji-data) and the CSVs in
   `jlpt-csv/` (via open-anki-jlpt-decks). The kanji-data and

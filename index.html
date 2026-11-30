@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
     <header>
@@ -81,6 +81,17 @@
             <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
             <div id="word-lang-toggle" class="lang-toggle" hidden></div>
             <p id="word-meanings" class="reveal-meanings"></p>
+
+            <!-- Claude に作ってもらう意味と例文。中身は ai.js が入れる。
+                 Supabase の設定が無いときと対戦中は箱ごと出さない。 -->
+            <div id="word-ai" class="ai-box" hidden>
+                <p id="word-ai-example" class="ai-example" hidden></p>
+                <div class="ai-actions">
+                    <button id="word-regen-btn" class="ai-btn">AIで再生成</button>
+                    <button id="word-example-btn" class="ai-btn">例文を作る</button>
+                </div>
+                <p id="word-ai-note" class="ai-note" hidden></p>
+            </div>
         </div>
     </section>
 
@@ -120,6 +131,16 @@
             <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
             <div id="kanji-lang-toggle" class="lang-toggle" hidden></div>
             <p id="reveal-meanings" class="reveal-meanings"></p>
+
+            <!-- 単語モードと同じ組。ai.js がこの2組を同じコードで動かす。 -->
+            <div id="kanji-ai" class="ai-box" hidden>
+                <p id="kanji-ai-example" class="ai-example" hidden></p>
+                <div class="ai-actions">
+                    <button id="kanji-regen-btn" class="ai-btn">AIで再生成</button>
+                    <button id="kanji-example-btn" class="ai-btn">例文を作る</button>
+                </div>
+                <p id="kanji-ai-note" class="ai-note" hidden></p>
+            </div>
         </div>
     </section>
 
@@ -359,5 +380,9 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
     <script src="config.js"></script>
     <script src="versus.js"></script>
+
+    <!-- AI の意味と例文。Supabase のクライアントを作る getClient() が
+         versus.js にあるので、必ずその後に読む。 -->
+    <script src="ai.js"></script>
 </body>
 </html>

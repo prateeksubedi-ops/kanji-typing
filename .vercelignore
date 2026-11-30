@@ -6,8 +6,14 @@ kanji.json
 kanji-jouyou.json
 convert_kanji.py
 convert_words.py
+convert_keys.py
 translate.py
 translate-state.json
 translate-results.json
 CLAUDE.md
 MULTIPLAYER.md
+
+# Supabase の中身 (ai_content の SQL と Edge Function 「ai」)。
+# これはサイトが配るファイルではなく、Supabase にデプロイするもの。
+# ai.js は配るので、ここには絶対に入れないこと。
+supabase/
