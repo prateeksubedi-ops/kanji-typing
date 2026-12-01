@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
     <header>
@@ -84,6 +84,8 @@
                  Supabase の設定が無いときと対戦中は箱ごと出さない。 -->
             <div id="word-ai" class="ai-box" hidden>
                 <p id="word-ai-example" class="ai-example" hidden></p>
+                <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                <button id="word-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
                 <div class="ai-actions">
                     <button id="word-regen-btn" class="ai-btn">AIで再生成</button>
                     <button id="word-example-btn" class="ai-btn">例文を作る</button>
@@ -131,6 +133,8 @@
             <!-- 単語モードと同じ組。ai.js がこの2組を同じコードで動かす。 -->
             <div id="kanji-ai" class="ai-box" hidden>
                 <p id="kanji-ai-example" class="ai-example" hidden></p>
+                <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                <button id="kanji-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
                 <div class="ai-actions">
                     <button id="kanji-regen-btn" class="ai-btn">AIで再生成</button>
                     <button id="kanji-example-btn" class="ai-btn">例文を作る</button>

@@ -41,14 +41,16 @@ const aiBoxes = {
         example: document.getElementById("word-ai-example"),
         regen: document.getElementById("word-regen-btn"),
         make: document.getElementById("word-example-btn"),
-        note: document.getElementById("word-ai-note")
+        note: document.getElementById("word-ai-note"),
+        furigana: document.getElementById("word-furigana-btn")
     },
     kanji: {
         box: document.getElementById("kanji-ai"),
         example: document.getElementById("kanji-ai-example"),
         regen: document.getElementById("kanji-regen-btn"),
         make: document.getElementById("kanji-example-btn"),
-        note: document.getElementById("kanji-ai-note")
+        note: document.getElementById("kanji-ai-note"),
+        furigana: document.getElementById("kanji-furigana-btn")
     }
 };
 
@@ -169,6 +171,158 @@ function aiRefresh() {
     aiLookup(aiCurrent.item);
 }
 
+// ===== ふりがな =====
+//
+// 例文の日本語は Edge Function から 漢字[よみ] の形で来る
+// (賛成[さんせい]は過半数[かはんすう]に達[たっ]した。)。
+// それを <ruby>賛成<rt>さんせい</rt></ruby> に組み直して出す。
+//
+// **innerHTML は使わない。** 中身は Claude が作った文字列なので、タグとして
+// 読ませてはいけない。createElement と textContent だけで組み立てる。
+// 印の付いていない文 (ふりがなを入れる前にためた古い例文) は、組み直す物が
+// 無いので、そのまま素の文として出る。
+
+const FURIGANA_KEY = "kanji-typing-furigana";
+const FURIGANA_HIDE_LABEL = "ふりがなを隠す";
+const FURIGANA_SHOW_LABEL = "ふりがなを表示";
+
+// 漢字のまとまり + [ひらがな]。Edge Function の FURIGANA_GROUP と同じ形。
+const FURIGANA_RE =
+    /([\u3005\u3007\u303B\u4E00-\u9FFF\uF900-\uFAFF]+)\[([\u3041-\u309F\u30FC]+)\]/g;
+
+// ふりがなを出すかどうか。覚えておいて、次に来たときも同じにする。
+let furiganaOn = loadFurigana();
+
+function loadFurigana() {
+    // プライベートウィンドウなどでは localStorage が使えないので、
+    // 読めなかったときは既定 (出す) にもどす。
+    try {
+        return localStorage.getItem(FURIGANA_KEY) !== "off";
+    } catch (e) {
+        return true;
+    }
+}
+
+function saveFurigana() {
+    try {
+        localStorage.setItem(FURIGANA_KEY, furiganaOn ? "on" : "off");
+    } catch (e) {
+        // 覚えられなくても、この回の表示は変わらない
+    }
+}
+
+// 文を「ふつうの文字」と「漢字＋よみ」に分ける。
+// 返すのは [{ base, reading }] の並び。reading が null ならふつうの文字。
+function parseFurigana(text) {
+    const parts = [];
+    let last = 0;
+    let found;
+
+    // g 付きの正規表現は前に見つけた続きから探すので、必ず戻してから使う。
+    FURIGANA_RE.lastIndex = 0;
+
+    while ((found = FURIGANA_RE.exec(text)) !== null) {
+        if (found.index > last) {
+            parts.push({ base: text.slice(last, found.index), reading: null });
+        }
+        parts.push({ base: found[1], reading: found[2] });
+        last = found.index + found[0].length;
+    }
+
+    if (last < text.length) {
+        parts.push({ base: text.slice(last), reading: null });
+    }
+    return parts;
+}
+
+// 練習している単語が文のどこにあるかを探して、そこに印 (hit) を付ける。
+// くらべるのは「ふりがなを取りのぞいた文」。見つからなければ何もしない
+// (活用していたり、漢字モードでは別の単語の中に入っていたりするため)。
+function markWord(parts, word) {
+    const plain = parts.map(function (part) { return part.base; }).join("");
+    const at = word ? plain.indexOf(word) : -1;
+
+    if (at < 0) {
+        return parts;
+    }
+
+    const end = at + word.length;
+    const marked = [];
+    let pos = 0;
+
+    parts.forEach(function (part) {
+        const from = pos;
+        const to = pos + part.base.length;
+        pos = to;
+
+        if (to <= at || from >= end) {
+            marked.push(part);                     // 単語の外
+            return;
+        }
+        if (part.reading) {
+            // ふりがなの付いた組は切り分けられないので、まるごと印を付ける
+            marked.push({ base: part.base, reading: part.reading, hit: true });
+            return;
+        }
+
+        // ふつうの文字は、単語からはみ出す所で切り分ける
+        const head = Math.max(at, from) - from;
+        const tail = Math.min(end, to) - from;
+
+        if (head > 0) {
+            marked.push({ base: part.base.slice(0, head), reading: null });
+        }
+        marked.push({ base: part.base.slice(head, tail), reading: null, hit: true });
+        if (tail < part.base.length) {
+            marked.push({ base: part.base.slice(tail), reading: null });
+        }
+    });
+
+    return marked;
+}
+
+// 日本語の文を組み立てる。ふりがなが1つでもあったかどうかも返す
+// (出し入れのボタンは、ふりがなの付いた文のときだけ出すため)。
+function furiganaNodes(text, word) {
+    const parts = markWord(parseFurigana(text), word);
+    const box = document.createDocumentFragment();
+    let hasRuby = false;
+
+    parts.forEach(function (part) {
+        let node;
+
+        if (part.reading) {
+            hasRuby = true;
+            const ruby = document.createElement("ruby");
+            ruby.appendChild(document.createTextNode(part.base));
+            const rt = document.createElement("rt");
+            rt.textContent = part.reading;
+            ruby.appendChild(rt);
+            node = ruby;
+        } else {
+            node = document.createTextNode(part.base);
+        }
+
+        if (part.hit) {
+            const span = document.createElement("span");
+            span.className = "ai-word";
+            span.appendChild(node);
+            node = span;
+        }
+
+        box.appendChild(node);
+    });
+
+    return { nodes: box, hasRuby: hasRuby };
+}
+
+// ふりがなを出す / 隠す。rt を消すだけなので、組み直す必要はない。
+function toggleFurigana() {
+    furiganaOn = !furiganaOn;
+    saveFurigana();
+    aiDraw();
+}
+
 // ===== 画面を書く =====
 
 // 今の言語の例文とボタンの様子を、覚えているものから作り直す。
@@ -183,9 +337,26 @@ function aiDraw() {
 
     parts.example.textContent = "";
     parts.example.hidden = !example;
+    parts.furigana.hidden = true;
 
     if (example) {
-        parts.example.append(example, aiTag());
+        // 1行目が日本語の文、残りがその訳。組み直すのは日本語だけ。
+        const lines = example.split("\n");
+        const built = furiganaNodes(lines[0], aiCurrent.item.kanji);
+
+        parts.example.appendChild(built.nodes);
+        if (lines.length > 1) {
+            parts.example.appendChild(
+                document.createTextNode("\n" + lines.slice(1).join("\n")));
+        }
+        parts.example.appendChild(aiTag());
+
+        // ふりがなは rt を消すだけで隠せるので、文は組み直さない。
+        parts.example.classList.toggle("furigana-off", !furiganaOn);
+
+        parts.furigana.hidden = !built.hasRuby;
+        parts.furigana.textContent =
+            furiganaOn ? FURIGANA_HIDE_LABEL : FURIGANA_SHOW_LABEL;
     }
 
     // 例文は1つだけ。もうあるなら「例文を作る」は出さない。
@@ -263,10 +434,31 @@ function aiAfterChange(item, lang) {
 
 // ===== Claude に作ってもらう =====
 
+// 1つ作ってもらう。できたら true、だめなら false。
+// ここでは画面に何も出さない (何回か続けて呼ぶので、知らせるのは最後に1回)。
+function aiAsk(item, lang, kind) {
+    return aiClient().functions.invoke(AI_FUNCTION, {
+        body: { item_key: aiItemKey(item), lang: lang, kind: kind }
+    }).then(function (res) {
+        const content = res.data ? res.data.content : null;
+
+        if (res.error || !content) {
+            return false;
+        }
+
+        aiStore[aiStoreKey(kind, lang, item)] = content;
+        return true;
+    }).catch(function () {
+        return false;
+    });
+}
+
 // 「AIで再生成」/「例文を作る」の共通部分。
+// kinds は ["translation"] や ["translation", "example"] のように、
+// 順番に作ってもらうもの。1つしくじったら、そこで止める。
 // うまくいかなかったときは「取得できませんでした」を出して、
 // 今出ているものはそのままにしておく (消さない)。
-function aiGenerate(kind) {
+function aiGenerate(kinds) {
     if (!aiCurrent || aiBusy || !aiUsable()) {
         return;
     }
@@ -280,39 +472,58 @@ function aiGenerate(kind) {
     aiSetNote(mode, "");
     parts.regen.disabled = true;
     parts.make.disabled = true;
-    (kind === "example" ? parts.make : parts.regen).textContent = AI_BUSY_LABEL;
 
-    aiClient().functions.invoke(AI_FUNCTION, {
-        body: { item_key: aiItemKey(item), lang: lang, kind: kind }
-    }).then(function (res) {
-        aiBusy = false;
+    // 押されたボタンの文字を「作成中…」にする。例文だけのときが
+    // 「例文を作る」で、意味をふくむときは「AIで再生成」。
+    const pressed = (kinds.length === 1 && kinds[0] === "example")
+        ? parts.make
+        : parts.regen;
+    pressed.textContent = AI_BUSY_LABEL;
 
-        const content = res.data ? res.data.content : null;
-
-        if (res.error || !content) {
-            aiSetNote(mode, AI_ERROR_TEXT);
-            aiDraw();          // ボタンの文字と使える状態を元にもどす
+    // 1つずつ順番に。全部できたら、あるいは1つしくじったら done へ。
+    function step(i) {
+        if (i >= kinds.length) {
+            done(true);
             return;
         }
+        aiAsk(item, lang, kinds[i]).then(function (ok) {
+            if (!ok) {
+                done(false);
+                return;
+            }
+            step(i + 1);
+        });
+    }
 
-        aiStore[aiStoreKey(kind, lang, item)] = content;
-        aiSetNote(mode, "");
+    function done(ok) {
+        aiBusy = false;
+        aiSetNote(mode, ok ? "" : AI_ERROR_TEXT);
         aiDraw();                    // ボタンの文字と使える状態をもとにもどす
         aiAfterChange(item, lang);   // 意味の箱も書き直す
-    }).catch(function () {
-        aiBusy = false;
-        aiSetNote(mode, AI_ERROR_TEXT);
-        aiDraw();
-    });
+    }
+
+    step(0);
+}
+
+// 「AIで再生成」で作り直すもの。意味と、例文がもうあるならその例文も。
+// 例文がまだ無いときに作らないのは、それが「例文を作る」の役目だから。
+// 両方やるのは、ふりがなの無い古い例文を付け直せるようにするため。
+function aiRegenKinds() {
+    if (!aiCurrent) {
+        return ["translation"];
+    }
+    const example = aiStore[aiStoreKey("example", activeLang, aiCurrent.item)];
+    return example ? ["translation", "example"] : ["translation"];
 }
 
 // ===== ボタン =====
 
 ["word", "kanji"].forEach(function (mode) {
     aiBoxes[mode].regen.addEventListener("click", function () {
-        aiGenerate("translation");
+        aiGenerate(aiRegenKinds());
     });
     aiBoxes[mode].make.addEventListener("click", function () {
-        aiGenerate("example");
+        aiGenerate(["example"]);
     });
+    aiBoxes[mode].furigana.addEventListener("click", toggleFurigana);
 });

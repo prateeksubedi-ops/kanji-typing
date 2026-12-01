@@ -25,7 +25,9 @@ import { KANJI_KEYS, WORD_KEYS } from "./keys.ts";
 const MODEL = "claude-haiku-5-5";
 
 // 短い答えしか要らない。意味は数語、例文は1文とその訳だけ。
-const MAX_TOKENS = 300;
+// ふりがな (漢字[よみ]) を付けるようになって日本語の側が長くなったので、
+// 300 から増やしてある。切れてしまうと JSON ごと読めなくなる。
+const MAX_TOKENS = 400;
 
 // 言語の名前は、そのままプロンプトに入れる。
 const LANGS: Record<string, string> = {
@@ -105,7 +107,25 @@ sentence that uses it, then translate that sentence into the target language.
 - The given word must actually appear in the sentence. For a single kanji, use
   it inside an ordinary word that contains it.
 - Write the Japanese normally, with kanji and kana as a Japanese person would.
-- The translation is of the whole sentence, in natural everyday wording.`;
+- The translation is of the whole sentence, in natural everyday wording.
+
+FURIGANA — this part is mandatory and the sentence is rejected without it.
+In the Japanese sentence, every kanji must be followed by its reading in
+square brackets, written as KANJI[READING]:
+
+  賛成[さんせい]は過半数[かはんすう]に達[たっ]した。
+  私[わたし]は毎朝[まいあさ]パンを食[た]べます。
+
+- Mark whole words, not single characters: 過半数[かはんすう], not
+  過[か]半[はん]数[すう].
+- The reading is hiragana only. No katakana, no romaji, no spaces, no
+  punctuation inside the brackets.
+- The reading covers exactly the kanji in front of the brackets, and nothing
+  else. For a word with okurigana, the kana stay outside: 食[た]べます,
+  達[たっ]した — never 食べ[たべ]ます.
+- Kana and punctuation are left alone. Katakana gets no brackets.
+- Do not leave a single kanji unmarked, and do not use brackets for anything
+  else. The translation line has no brackets at all.`;
 
 const TRANSLATION_SCHEMA = {
   type: "json_schema" as const,
@@ -130,12 +150,44 @@ const EXAMPLE_SCHEMA = {
   },
 };
 
-async function askClaude(
+// ===== ふりがなの形を確かめる =====
+//
+// 例文の日本語は 漢字[よみ] の形で来る (EXAMPLE_SYSTEM)。
+// モデルが形をまちがえることはあるので、ここで見てから しまう。
+//
+// 漢字のまとまり + [ひらがな] を1つの組として数える。々 (U+3005) や
+// 〇 (U+3007) も漢字あつかい。data.js には互換漢字 (U+FA00 台) も
+// あるので、そこも入れてある。
+const FURIGANA_GROUP =
+  /[\u3005\u3007\u303B\u4E00-\u9FFF\uF900-\uFAFF]+\[[\u3041-\u309F\u30FC]+\]/g;
+const KANJI = /[\u3005\u3007\u303B\u4E00-\u9FFF\uF900-\uFAFF]/;
+
+/** 正しい組を全部取りのぞいた「残り」。ここに何が残るかで形が分かる。 */
+function furiganaLeftovers(ja: string): string {
+  return ja.replace(FURIGANA_GROUP, "");
+}
+
+/** かっこが1つも余っていないか。サイト側はこれが崩れると素のまま出す。 */
+function bracketsOk(ja: string): boolean {
+  const rest = furiganaLeftovers(ja);
+  return !rest.includes("[") && !rest.includes("]");
+}
+
+/** かっこも余っておらず、ふりがなの付いていない漢字も残っていないか。 */
+function furiganaOk(ja: string): boolean {
+  const rest = furiganaLeftovers(ja);
+  return bracketsOk(ja) && !KANJI.test(rest);
+}
+
+// ===== Claude に1回聞く =====
+
+async function askOnce(
   form: string,
   isWord: boolean,
   lang: string,
   kind: string,
-): Promise<string> {
+  // deno-lint-ignore no-explicit-any
+): Promise<any> {
   // シークレットが入っていないと SDK は「環境変数が無い」とだけ言って止まる。
   // それだと「作れませんでした」と区別が付かないので、先に自分で見ておく。
   //   npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-... --project-ref <ref>
@@ -176,23 +228,53 @@ async function askClaude(
     .map((block) => block.text)
     .join("");
 
-  const parsed = JSON.parse(text);
+  return JSON.parse(text);
+}
 
-  if (kind === "example") {
-    const ja = String(parsed.ja || "").trim();
-    const translation = String(parsed.translation || "").trim();
+// ===== 本体 (作ってもらう) =====
+
+async function askClaude(
+  form: string,
+  isWord: boolean,
+  lang: string,
+  kind: string,
+): Promise<string> {
+  if (kind !== "example") {
+    const parsed = await askOnce(form, isWord, lang, kind);
+    const gloss = String(parsed.gloss || "").trim();
+    if (!gloss) {
+      throw new Error("empty gloss");
+    }
+    return gloss;
+  }
+
+  // 例文。ふりがなの形がくずれていたら、1回だけ聞き直す。
+  let ja = "";
+  let translation = "";
+
+  for (let tries = 0; tries < 2; tries++) {
+    const parsed = await askOnce(form, isWord, lang, kind);
+    ja = String(parsed.ja || "").trim();
+    translation = String(parsed.translation || "").trim();
+
     if (!ja || !translation) {
       throw new Error("empty example");
     }
-    // 1つの列にしまうので2行にする。サイト側は white-space: pre-line で出す。
-    return ja + "\n" + translation;
+    if (furiganaOk(ja)) {
+      break;
+    }
   }
 
-  const gloss = String(parsed.gloss || "").trim();
-  if (!gloss) {
-    throw new Error("empty gloss");
+  // 2回目もだめだったとき。
+  // ふりがなの付け忘れ (漢字が裸のまま) は、文そのものは正しいので受け取る。
+  // かっこが余っているのは形がこわれているので、しまわずに断る —
+  // 表に入れてしまうと、直す手だてが「作り直す」しか無くなるため。
+  if (!bracketsOk(ja)) {
+    throw new Error("furigana markup is broken");
   }
-  return gloss;
+
+  // 1つの列にしまうので2行にする。サイト側は white-space: pre-line で出す。
+  return ja + "\n" + translation;
 }
 
 // ===== 本体 =====

@@ -48,7 +48,7 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - Each game screen is: 振り返り中 tag (hidden normally) → the word/kanji → the
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
   The revealed answer is: readings → 言語の切りかえ → the meaning → the AI box
-  (例文 + 再生成 / 例文を作る) — see 「AI の意味と例文」 below.
+  (ふりがな付きの例文 + 再生成 / 例文を作る) — see 「AI の意味と例文」 below.
 - There is NO footer. The license credits required by KANJIDIC (EDRDG, CC BY-SA
   4.0) and Jonathan Waller's JLPT lists (tanos.co.uk, CC BY) live in
   `#about-panel` — see 「このサイトについて」 below. They are a license
@@ -145,6 +145,7 @@ button that can move you forward, and its role is derived from state in
   set `display`, which beats the browser's default `[hidden] { display: none }`.
   `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-row`,
   `.review-tag`, `.lang-toggle`, `.ai-box`, `.ai-actions button`, `.ai-note`,
+  `.furigana-btn`,
   `#quit-dialog`, `#menu-panel`, `#about-panel`,
   `#settings-panel` and `#countdown` each have an
   explicit `[hidden] { display: none }` rule in style.css. Add one for any new
@@ -298,7 +299,7 @@ button that can move you forward, and its role is derived from state in
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=9` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=13` — bump that when a CSS change seems to do nothing.
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -671,7 +672,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=9`.
+- `index.html` links `style.css?v=13`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
@@ -896,6 +897,20 @@ Nothing is refused on the host's settings screen any more.
 - 例文は列が1つしか無いので `ja + "
 " + translation` の2行にしてしまう。
   サイト側は `.ai-example` の `white-space: pre-line` でそのまま出す。
+- **日本語の文にはふりがなを 漢字[よみ] の形で付けてもらう**
+  (賛成[さんせい]は過半数[かはんすう]に達[たっ]した。)。読みはひらがなだけ、
+  送りがなはかっこの外 (食[た]べます)。`max_tokens` を 300 から 400 に
+  上げたのはこのため — 切れると JSON ごと読めなくなる。
+- **形を確かめてから しまう。** `furiganaOk()` が「かっこが余っていない」
+  「ふりがなの無い漢字が残っていない」の2つを見て、だめなら**1回だけ**
+  聞き直す。2回目もだめなときの分かれ目:
+  - かっこが余っている (`bracketsOk` が false) → **断る**。表に入れてしまうと
+    直す手だてが「作り直す」しか無くなるので、入れない。
+  - ふりがなの付け忘れだけ → **受け取る**。文そのものは正しいし、サイト側は
+    ふりがなの無い文もそのまま出せる。
+  判定は正規表現1つ (`FURIGANA_GROUP`) で「正しい組」を取りのぞいて、
+  残りに何があるかを見るだけ。ai.js の `FURIGANA_RE` と同じ形にしてある
+  (**片方だけ直さないこと**)。
 - **関数に渡るのは日本語の見出しだけ**で、data.js / words.js の英語の意味は
   送っていない (入力の形が3つだけと決まっているため)。そのぶん 超難 の
   めずらしい漢字では弱くなるが、ふつうの単語には足りている。
@@ -917,6 +932,11 @@ Nothing is refused on the host's settings screen any more.
   ゲームはそのまま動く** — tr-ne.js と同じ考え方。
 - 「例文を作る」は例文がまだ無いときだけ出す (1つあれば十分)。
   「AIで再生成」は英語でも押せる (もとの英語の意味が気に入らないこともある)。
+- **「AIで再生成」は意味と例文の両方を作り直す** (`aiRegenKinds()`)。例文が
+  まだ無いときは意味だけ — 作るのは「例文を作る」の役目。両方やるのは、
+  ふりがなの付いていない古い例文を付け直せるようにするため。
+  `aiGenerate(kinds)` が `["translation", "example"]` を順番に作り、
+  1つしくじったらそこで止める (`aiAsk` が1つぶん)。
 - しくじったときは `.ai-note` に「取得できませんでした」。**出ているものは
   消さない。** ボタンの文字と使える状態は `aiDraw()` がもとにもどす。
 - **`aiShowFor` / `aiHideFor` で毎回 note を空にする。** 入れ忘れて、前の問題の
@@ -926,6 +946,35 @@ Nothing is refused on the host's settings screen any more.
 - 結果画面には出さない。行が多いので、押す場所が増えても使いにくいだけ。
   ただし `fillTranslation` は共通なので、**ゲーム中に作った意味は結果画面の
   その行にも出る** (覚えているものをそのまま出すだけ。これは都合がいい)。
+
+### ふりがな (ai.js + style.css)
+- 表から来るのは 漢字[よみ] の付いた文字列。それを
+  `<ruby>漢字<rt>よみ</rt></ruby>` に組み直して出す。
+- **`innerHTML` は使わない。** 中身は Claude が作った文字列なので、タグとして
+  読ませてはいけない。`createElement` と `textContent` だけで組む
+  (`furiganaNodes()`)。`<b>` の入った文字列を入れても素の文字として出ることを
+  確かめてある。
+- 組み立ては3段:
+  `parseFurigana()` が `[{ base, reading }]` に分け → `markWord()` が今 練習
+  している単語の所に `hit` を付け → `furiganaNodes()` が DOM にする。
+- **印の無い文はそのまま出る。** ふりがなを入れる前にためた古い例文、かっこの
+  こわれた文、ふりがなの付け忘れ、どれも「組み直す物が無い」だけで、素の文と
+  して出る。ふりがなの出し入れボタンも、ふりがなが1つも無いときは出さない
+  (`built.hasRuby`)。
+- 単語さがしは「ふりがなを取りのぞいた文」に対して `indexOf`。見つからなければ
+  印を付けない (活用していて文中の形がちがうことがある)。ふりがなの付いた組は
+  切り分けられないので まるごと、ふつうの文字ははみ出す所で切り分ける。
+  だから 負ける は `<ruby>負</ruby>` + 「ける」の2つに印が付く。
+- 色は `--ai-word` (明 `#9A6B00` / 暗 `#FAC775`) に細い下線。**両方の `:root`
+  に足すこと。** rt には下線を引かない (`.ai-word rt`)。
+- 出し入れは `rt { display: none }` を class (`.furigana-off`) で付け外しする
+  だけ。文を組み直さないので、どこを見ていても変わらない。覚えておく所は
+  localStorage の `kanji-typing-furigana`、**読み書きとも try/catch**
+  (プライベートウィンドウでは既定の「出す」にもどす)。
+- `.ai-example` の `line-height` が 2.1 なのは rt が行の上に出るため。
+  rt は 10px のまま下げない — せまい画面でこそ要るものなので、480px 以下でも
+  文を 14px にするだけにしてある。390px 相当で横スクロールが出ないことと、
+  明暗どちらでも読めることを確かめてある。
 
 ### デプロイ (手でやる)
 ```sh
@@ -937,6 +986,14 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
 絶対に置かない。** `SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY` は Supabase が
 関数の環境に勝手に入れてくれるので、自分で set する必要は無い (`SUPABASE_` で
 始まる名前は set できない)。
+
+**`supabase/functions/ai/index.ts` を直したら、必ずこれを流す。**
+main に push しても Edge Function は入れ替わらない (Vercel は `supabase/` を
+配っていないし、関数は Supabase 側にある)。プロンプトを変えただけでも同じ:
+流すまで、サイトは前のままの答えを受け取りつづける。
+```sh
+npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
+```
 
 data.js / words.js を作り直したら:
 ```sh
