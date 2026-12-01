@@ -57,11 +57,17 @@ Live at **https://kanji-typing-xi.vercel.app**
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
   while the IME is still composing, and katakana input is accepted wherever
   hiragana is (and vice versa).
-- **対戦 (multiplayer)** — partly built. ☰ → 対戦 lets you host a room or join
-  one with a 4-character code: 2–8 players, a lobby showing everyone (crown for
-  the host, greyed out when someone drops), automatic host hand-over if the host
-  leaves, and a 3-2-1 countdown when the host starts. The games themselves
-  (レース / 早押し / タイムアタック) are not written yet. See `MULTIPLAYER.md`.
+- **対戦 (multiplayer)** — ☰ → 対戦 lets you host a room or join one with a
+  4-character code: 2–8 players, a lobby showing everyone (crown for the host,
+  greyed out when someone drops), automatic host hand-over if the host leaves,
+  and a 3-2-1 countdown when the host starts. All three game types are built:
+  **レース** (same questions, your own pace, ranked by score then finishing
+  time), **タイムアタック** (as many as you can before the clock runs out, ties
+  broken by fewer skips) and **早押し** (everyone sees the same question at
+  once, first correct answer takes the point, the host referees). A progress
+  bar per player runs under the game the whole time, you can join mid-game as a
+  spectator, and someone who closes their window or loses their connection no
+  longer stalls the others. See `MULTIPLAYER.md`.
 
 ## Running it locally
 
@@ -184,7 +190,7 @@ Each script prints its per-level counts when it runs.
 | `index.html` | The whole page: every screen is a `<section>` toggled with `hidden` |
 | `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
 | `script.js` | All the solo game logic, plus `showScreen`, the ☰ menu and the ⚙ settings |
-| `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
+| `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown, and all three game types |
 | `ai.js` | The 再生成 / 例文 buttons; reads `ai_content` + `ai_examples`, calls the `ai` function |
 | `config.js` | Supabase URL and anon key (public by design) |
 | `tr-ne.js` | Generated Nepali translations; loaded at runtime only when नेपाली is chosen |
@@ -200,7 +206,7 @@ Each script prints its per-level counts when it runs.
 | `kanji.json`, `kanji-jouyou.json` | Source kanji data (from kanji-data, see below) |
 | `jlpt-csv/` | Source vocabulary CSVs (from open-anki-jlpt-decks, see below) |
 | `CLAUDE.md` | Working notes on how the project is put together |
-| `MULTIPLAYER.md` | The 対戦 spec (only step 1 of it is built) |
+| `MULTIPLAYER.md` | The 対戦 spec (all of it is built) |
 
 `data.js` and `words.js` are loaded **before** `script.js`; `versus.js` comes
 after it (it uses helpers defined there) and `ai.js` after that (it uses
