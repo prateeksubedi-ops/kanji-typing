@@ -18,8 +18,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
   script.js (showScreen, selectOne, goHome, hideQuitDialog); ai.js needs
   versus.js's getClient(), so it comes last of all.
 - `supabase/` is NOT served (it is in .vercelignore): it holds the SQL for the
-  `ai_content` table and the Edge Function 「ai」, which are deployed to
-  Supabase instead. **ai.js IS served** — don't let it drift into that folder.
+  `ai_content` and `ai_examples` tables and the Edge Function 「ai」, which are
+  deployed to Supabase instead. **ai.js IS served** — don't let it drift into
+  that folder.
 - jlpt-csv/ holds the downloaded source CSVs; it is input only, never served.
 - Opens directly in the browser (index.html). Deployed on Vercel — see Deployment.
 - Both modes now run on real data; there is no sample data left in script.js.
@@ -144,8 +145,8 @@ button that can move you forward, and its role is derived from state in
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
   `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-row`,
-  `.review-tag`, `.lang-toggle`, `.ai-box`, `.ai-actions button`, `.ai-note`,
-  `.furigana-btn`,
+  `.review-tag`, `.lang-toggle`, `.ai-box`, `.ai-sentence`, `.ai-nav`,
+  `.ai-actions button`, `.ai-note`, `.furigana-btn`,
   `#quit-dialog`, `#menu-panel`, `#about-panel`,
   `#settings-panel` and `#countdown` each have an
   explicit `[hidden] { display: none }` rule in style.css. Add one for any new
@@ -299,7 +300,7 @@ button that can move you forward, and its role is derived from state in
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=13` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=14` — bump that when a CSS change seems to do nothing.
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -672,7 +673,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=13`.
+- `index.html` links `style.css?v=14`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
@@ -826,13 +827,28 @@ Nothing is refused on the host's settings screen any more.
 答えを見せたときに、Claude に作ってもらった意味と例文を出す。**対戦 以外では
 初めて使う Supabase の「表」**で、ここまでの 対戦 は Realtime だけだった。
 
-- 読む側は `ai_content` という表1つ、書く側は Edge Function 「ai」1つだけ。
-  値段のかかる Claude の呼び出しは関数の中でしか起きない。
-- `supabase/ai_content.sql` … 表と RLS。ダッシュボードの SQL Editor で1回流す。
+- 読む側は `ai_content` (意味) と `ai_examples` (例文) の2つの表、書く側は
+  Edge Function 「ai」1つだけ。値段のかかる Claude の呼び出しは関数の中でしか
+  起きない。
+- `supabase/ai_content.sql` … 意味の表と RLS。SQL Editor で1回流す。
+- `supabase/ai_examples.sql` … 例文の表と RLS、それに `ai_content` からの
+  引っこし。こちらも1回流す (何度流しても増えない)。
 - `supabase/functions/ai/index.ts` … 関数本体。
 - `supabase/functions/ai/keys.ts` … `convert_keys.py` が作る見出しの一覧。
 - `ai.js` … サイト側。`versus.js` の後に読む (`getClient()` を使うので)。
 - **`supabase/` は配らない** (.vercelignore)。配るのは `ai.js` だけ。
+
+### ボタンは3つ、役はきれいに分かれている
+| ボタン | どこに出る | すること |
+|---|---|---|
+| 意味を再生成 | 意味のすぐ下 | **今の言語の意味だけ**作り直す (`ai_content`) |
+| 例文を作る | 例文が0のとき | 1文目を作る |
+| 例文を再生成 | 例文が1〜4のとき | **作り直しではなく、もう1つ足す** |
+
+- 5つたまったら 例文を再生成 を引っこめて「例文は5つまで」を出す。
+- **意味と例文はもう混ざらない。** 前は「AIで再生成」1つが意味と例文の両方を
+  作り直していた (ふりがなの無い古い例文を付け直すため)。例文が集まりに
+  なったので、その必要が無くなった — 気に入らない例文は、消さずに次を足せばよい。
 
 ### AI_ENABLED (config.js) — いまは true
 - `config.js` の `const AI_ENABLED` が入り口の元栓。**false の間は
@@ -847,8 +863,21 @@ Nothing is refused on the host's settings screen any more.
   呼んで請求が立つより、何も出ない方が安全なので。
 
 ### 表とRLS — 「読めるが書けない」
-- 列は `item_key / lang / kind / content / created_at`、`(item_key, lang, kind)`
-  が一意。`kind` は `translation` か `example`。
+- `ai_content` の列は `item_key / lang / kind / content / created_at`、
+  `(item_key, lang, kind)` が一意。**`kind` は今は `translation` だけ**使う。
+  check 制約は `example` も通すままにしてある (引っこす前の行がまだあるので)
+  が、Edge Function は `kind='example'` を `ai_content` に書かない。
+- `ai_examples` の列は `id / item_key / context / ja / en / ne / created_at`、
+  `(item_key, ja)` が一意。1文が1行で、**日本語の文と2つの訳が同じ行**に入る。
+  言語ごとに行を分けないのは、分けると同じ日本語の文が2行になって、どちらが
+  対なのか分からなくなるため。言語を切りかえても作り直しが要らないのも同じ理由。
+- `context` が null なのは `ai_content` から引っこしてきた古い例文。場面が
+  分からないので、ふだを出さずに文だけ出す。
+- **5つまでは2重に守る**: Edge Function が入れる前に数え、表には
+  `ai_examples_limit` トリガーも付けてある (`ai_content` の kind / lang の
+  check と同じ役目)。
+- RLS とポリシーの考え方、grant の順 (`revoke all` → `grant select`)、
+  `notify pgrst` は2つの表で同じ。下の説明は両方に当てはまる。
 - RLS を on にして **SELECT のポリシーだけ**書いた。INSERT / UPDATE /
   DELETE のポリシーは**わざと1つも書いていない**: ポリシーが無い操作は RLS が
   全部ことわるので、anon キーしか持っていないブラウザからは1行も書けない。
@@ -878,9 +907,29 @@ Nothing is refused on the host's settings screen any more.
   (`information_schema.role_table_grants` を見る)。
 
 ### Edge Function 「ai」
-- 入るのは `{ item_key, lang, kind }` の3つだけ。**出題データに無い
-  item_key はことわる** (`keys.ts` の Set で確かめる)。`lang` は `en` と `ne`
-  だけ。これが無いと、ただの Claude の踏み台にされてしまう。回数制限は無し。
+- 入るのは2通りだけ:
+  意味 `{ item_key, lang, kind: "translation" }` / 例文 `{ item_key, kind: "example" }`。
+  **例文に lang が無いのはわざと** — 英語とネパール語を1回で作るので要らない。
+  **出題データに無い item_key はことわる** (`keys.ts` の Set で確かめる)。
+  `lang` は `en` と `ne` だけ。これが無いと、ただの Claude の踏み台にされて
+  しまう。回数制限は無し。
+- 例文のときは、先に `ai_examples` のその単語の行を読む。使うのは3つ:
+  5つまでの数え、まだ使っていない場面えらび、そして「この文たちをまねするな」。
+
+### 例文のばらつき (場面と文の形)
+- `CONTEXTS` は11個 (日常生活 / 仕事 / 学校 / 旅行 / ニュース・社会 /
+  気持ち・人間関係 / 買い物 / 健康 / 趣味 / カジュアルな会話 / 丁寧な場面)。
+  `pickUnused()` が**その単語でまだ使っていない場面から無作為に**選ぶ。
+  11 > 5 なので、5つたまるまで場面がかぶることはない。
+- `FORMS` は6つ (過去 / 否定 / 疑問 / 〜たい / 〜ている / ふつうの形)。
+  形は表にしまっていない — **今ある文から読み取る** (`used()`)。列を1つ
+  増やすより軽く、読み取りで十分当たる。
+- **`FORMS` の最後の「ふつうの形」だけ `used` が裏返し**になっている。
+  です / ます が「無い」ことがその形なので、他と同じに書くとちょうど逆になり、
+  ていねいな文が1つあるだけで「ふつうの形はもう使った」になってしまう。
+  実際その書き方をしていて、気づいて直した。
+- 今ある文は**ふりがなを外した素の文**にしてプロンプトに入れ、
+  「この場面・主語・文の形をまねするな」と言う。
 - `item_key` は `"w:食べる"` / `"k:食"`。**接頭辞が要るのは、単語と漢字で
   776個が同じ文字列だから** (食べる は単語にしか無いが 食 は両方にある)。
   単語の 山 と漢字の 山 は別の意味・別の例文になる。
@@ -893,33 +942,56 @@ Nothing is refused on the host's settings screen any more.
   考えごとは要らず、考えた分も出力として課金される)。**thinking を切れるのは
   claude-haiku-5-5 では effort が high 以下のときだけ。**
 - **構造化出力** (`output_config.format`) で形を決めてしまうので、前置きも
-  ``` のかこいも付いてこない。意味は `{gloss}`、例文は `{ja, translation}`。
-- 例文は列が1つしか無いので `ja + "
-" + translation` の2行にしてしまう。
-  サイト側は `.ai-example` の `white-space: pre-line` でそのまま出す。
+  ``` のかこいも付いてこない。意味は `{gloss}`、例文は `{ja, en, ne}`
+  (**訳は2つまとめて**)、読みの聞き直しは `{readings: [{word, reading}]}`。
+- 日本語の文と訳は `ja` / `en` / `ne` の別々の列に入る。サイト側は今の言語の
+  列だけを文の下に足して出す (`.ai-example` の `white-space: pre-line`)。
+  引っこしてきた古い例文は片方の訳しか無いので、無い側では文だけが出る。
+- **ネパール語はヒンディー語に流れやすい**ので、意味にも例文にも
+  `NEPALI_NOTE` (छ / हो であって है ではない、など) を毎回入れている。
 - **日本語の文にはふりがなを 漢字[よみ] の形で付けてもらう**
   (賛成[さんせい]は過半数[かはんすう]に達[たっ]した。)。読みはひらがなだけ、
   送りがなはかっこの外 (食[た]べます)。`max_tokens` を 300 から 400 に
   上げたのはこのため — 切れると JSON ごと読めなくなる。
 - **形を確かめてから しまう。** `furiganaOk()` が「かっこが余っていない」
   「ふりがなの無い漢字が残っていない」の2つを見て、だめなら**1回だけ**
-  聞き直す。2回目もだめなときの分かれ目:
+  文ごと聞き直す。2回目もだめなときの分かれ目:
   - かっこが余っている (`bracketsOk` が false) → **断る**。表に入れてしまうと
     直す手だてが「作り直す」しか無くなるので、入れない。
-  - ふりがなの付け忘れだけ → **受け取る**。文そのものは正しいし、サイト側は
-    ふりがなの無い文もそのまま出せる。
-  判定は正規表現1つ (`FURIGANA_GROUP`) で「正しい組」を取りのぞいて、
-  残りに何があるかを見るだけ。ai.js の `FURIGANA_RE` と同じ形にしてある
-  (**片方だけ直さないこと**)。
+  - ふりがなの付け忘れだけ → **小さく聞き直して埋める**。`fillMissingFurigana()`
+    が、ふりがなの付いていない漢字のまとまりだけを並べて「この語の読みは」と
+    聞き (`READINGS_SYSTEM`)、返ってきた読みを文にはめ直す。文そのものは
+    正しいので、作り直して捨てるよりこちらの方が安い。
+    - はめ直した後に `bracketsOk` をもう一度見る。それでも埋まらなかった分は
+      素の漢字のまま出す (サイト側はふりがなの無い文もそのまま出せる)。
+    - **聞いていない語と、ひらがなでない読みは捨てる。** 入れると、こちらの
+      手で形をこわすことになる。
+  判定は `PAIR_SRC` ひとつで「正しい組」を取りのぞいて、残りに何があるかを
+  見るだけ。`splitFurigana()` / `mergeReadings()` も同じ正規表現で動く。
+  ai.js の `FURIGANA_RE` と同じ形にしてある (**片方だけ直さないこと**)。
 - **関数に渡るのは日本語の見出しだけ**で、data.js / words.js の英語の意味は
   送っていない (入力の形が3つだけと決まっているため)。そのぶん 超難 の
   めずらしい漢字では弱くなるが、ふつうの単語には足りている。
 - 表への書きこみに失敗しても、作ったものは返す (画面には出せる)。
 
 ### サイト側 (ai.js)
-- `aiStore` が「かぎ → 中身」のおぼえ書き。かぎは `"種類|言語|item_key"`。
+- `aiStore` が意味のおぼえ書き。かぎは `"translation|言語|item_key"`。
   **「調べたけれど無かった」は空文字で覚える**ので、振り返りで同じ単語を
   何度見ても通信は1回きり。`aiAsked` が二重問い合わせを止める。
+- **例文は `aiExamples` (item_key → 行の並び) で、言語で分けない。**
+  1つの行に両方の訳が入っているので、言語を切りかえても読み直す物が無い。
+  `aiExamplesAsked` が二重問い合わせを止め、`aiExampleAt` が「今どれを
+  見ているか」を item_key ごとに覚える (振り返りで戻ったとき、同じ文が出る)。
+- `aiExampleIndex()` が覚えた番号を `Math.min(..., 長さ-1)` で丸める。
+  例文を1つ足すと長さが変わるので、番号をそのまま信じない。
+- 画面を書くのは `aiDraw()` 1か所だけ。`aiDrawSentence()` が場面＋文＋訳、
+  `aiDrawNav()` が ‹ 2 / 3 ›。ボタンの出し分けもここ (0個なら 例文を作る、
+  1〜4個なら 例文を再生成、5個なら「例文は5つまで」)。**呼び出し側が
+  ボタンを直接いじらない** — 「Do not change: the two-slot button row」と同じ考え方。
+- ボタンを押したときの段取りは `aiRun(押したボタン, 作ってもらう関数)` 1か所。
+  作成中…の文字・二度押し止め・しくじったときの `.ai-note`・もとにもどすのが
+  全部そこにある。意味 (`aiRegenTranslation`) も例文 (`aiAddExample`) も
+  そこを通るので、増やすときも作ってもらう所だけ書けばよい。
 - `aiSavedTranslation()` を script.js の `fillTranslation` が見る。
   **AI の意味があれば、もとの意味 (words.js / data.js / tr-ne.js) の代わりに
   そちらを出して、`aiTag()` の「AIによる」を付ける。** 無ければ今までどおり。
@@ -930,13 +1002,11 @@ Nothing is refused on the host's settings screen any more.
 - script.js 側のつなぎ目は4つだけで、全部 `typeof` でくるんである
   (`aiReveal` / `aiClear` / `aiTranslation` / `aiRedraw`)。**ai.js が読めなくても
   ゲームはそのまま動く** — tr-ne.js と同じ考え方。
-- 「例文を作る」は例文がまだ無いときだけ出す (1つあれば十分)。
-  「AIで再生成」は英語でも押せる (もとの英語の意味が気に入らないこともある)。
-- **「AIで再生成」は意味と例文の両方を作り直す** (`aiRegenKinds()`)。例文が
-  まだ無いときは意味だけ — 作るのは「例文を作る」の役目。両方やるのは、
-  ふりがなの付いていない古い例文を付け直せるようにするため。
-  `aiGenerate(kinds)` が `["translation", "example"]` を順番に作り、
-  1つしくじったらそこで止める (`aiAsk` が1つぶん)。
+- 「意味を再生成」は英語でも押せる (もとの英語の意味が気に入らないこともある)。
+  例文には**さわらない**。
+- 「例文を作る」と「例文を再生成」は**同じことをする** (`aiAddExample`)。
+  ちがうのは文字と、出る場面 (0個のとき / 1〜4個のとき) だけ。
+  出来た文は一番うしろに付いて、そのまま表示に切りかわる。
 - しくじったときは `.ai-note` に「取得できませんでした」。**出ているものは
   消さない。** ボタンの文字と使える状態は `aiDraw()` がもとにもどす。
 - **`aiShowFor` / `aiHideFor` で毎回 note を空にする。** 入れ忘れて、前の問題の
@@ -967,6 +1037,19 @@ Nothing is refused on the host's settings screen any more.
   だから 負ける は `<ruby>負</ruby>` + 「ける」の2つに印が付く。
 - 色は `--ai-word` (明 `#9A6B00` / 暗 `#FAC775`) に細い下線。**両方の `:root`
   に足すこと。** rt には下線を引かない (`.ai-word rt`)。
+- **読みのほうが広いときのすきま。** 生活[せいかつ] のように読み (4字×10px)
+  が土台 (2字×15px) より広いと、ふつうの ruby は箱を読みの幅まで広げるので、
+  その語の前後だけ字づめが崩れる。実測 生活 +6.6px、承[うけたまわ] +28.2px。
+  - **`ruby-align: center` は効かない。** Chrome 158 で使える (computed にも
+    出る) が、箱の幅は変わらなかった。上の数字はそれを入れて測ったもの。
+  - 効いたのは **rt を流れから外すこと**: `ruby { position: relative }` +
+    `rt { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) }`。
+    こうすると ruby の箱は土台そのままの幅になり、読みは上に浮いて左右へ
+    自由にはみ出す。同じ実測で 生活・承・達・過半数 すべて **+0px**。
+  - 行の高さは `.ai-example` の `line-height: 2.1` が先に空けてあるので、
+    流れから外れても上の行とぶつからない。`rt` の `letter-spacing: -0.3px` は
+    はみ出す幅を少し減らして、となりの語の読みとぶつかりにくくするため。
+  - ふりがなの出し入れ (`.furigana-off rt { display: none }`) はそのまま効く。
 - 出し入れは `rt { display: none }` を class (`.furigana-off`) で付け外しする
   だけ。文を組み直さないので、どこを見ていても変わらない。覚えておく所は
   localStorage の `kanji-typing-furigana`、**読み書きとも try/catch**
@@ -1000,6 +1083,12 @@ data.js / words.js を作り直したら:
 python convert_keys.py
 npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
 ```
+
+**表を足したときは SQL も忘れないこと。** `supabase/ai_examples.sql` は
+ダッシュボードの SQL Editor で手で1回流す (関数のデプロイでは流れない)。
+これを流す前に新しい関数を入れると、例文の側だけが
+`could not read examples` で止まる — 意味は今までどおり動くので、
+気づきにくい。
 
 ## Deployment
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
@@ -1036,17 +1125,18 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
   kanji-data (MIT) but the data in it is KANJIDIC (EDRDG, CC BY-SA 4.0), and the
   CSVs come from open-anki-jlpt-decks (Jonathan Waller's lists, CC BY).
 - Supabase: 対戦 uses Realtime only (no tables, no auth). The AI の意味と例文
-  adds one table (`ai_content`) and one Edge Function (`ai`) in the same
-  project. Accounts and saved progress are still unbuilt.
+  adds two tables (`ai_content`, `ai_examples`) and one Edge Function (`ai`) in
+  the same project. Accounts and saved progress are still unbuilt.
 
 ## Planned
-- AI の意味と例文 is **built and live** (`AI_ENABLED = true`; the table, the
+- AI の意味と例文 is **built and live** (`AI_ENABLED = true`; the tables, the
   grants and the Edge Function are deployed). What is left is polish: there is
   no rate limiting (anyone who can open the site can spend Claude tokens, one short
-  Haiku call at a time), nothing ever expires from `ai_content`, and the Edge
-  Function is sent only the Japanese headword — giving it the readings and the
-  English meanings would make the 超難 glosses better, but it would widen the
-  input shape.
+  Haiku call at a time), nothing ever expires from either table, there is no way
+  to delete a bad sentence from the site (only to add a better one, up to five),
+  and the Edge Function is sent only the Japanese headword — giving it the
+  readings and the English meanings would make the 超難 glosses better, but it
+  would widen the input shape.
 - 対戦 (multiplayer) is **complete** — all three game types are built.
   What is left is polish, not features: a late joiner's scoreboard is empty
   until the next 早押し round broadcast. A player who drops out (closed window,

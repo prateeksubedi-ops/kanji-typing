@@ -1248,6 +1248,8 @@ header button {
 /* display を指定する要素なので、hidden の分も必ず書く
    (ブラウザ標準の [hidden] はクラスの display に負ける)。 */
 .ai-box[hidden],
+.ai-sentence[hidden],
+.ai-nav[hidden],
 .ai-actions button[hidden],
 .furigana-btn[hidden] {
     display: none;
@@ -1257,6 +1259,64 @@ header button {
     display: block;
     margin: 14px auto 0;
     max-width: 420px;
+}
+
+/* 例文ひとつぶん (場面 + 文 + ふりがなの出し入れ + ‹ 2 / 3 ›)。
+   例文がまだ無いときは、この箱ごと消える。 */
+.ai-sentence {
+    display: block;
+    margin-top: 10px;
+}
+
+/* 「場面: 仕事」。文より先に目に入ってほしいので上に置くが、
+   読むものではないので小さく薄く。 */
+.ai-context {
+    margin: 0 0 2px;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.8;
+}
+
+/* ‹ 2 / 3 › 例文の行き来。 */
+.ai-nav {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.ai-arrow {
+    width: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 15px;
+    font-family: inherit;
+    line-height: 1.6;
+    cursor: pointer;
+}
+
+.ai-arrow:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.ai-count {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 「例文は5つまで」。断りではなく、ボタンが消えた理由の説明なので
+   --ng ではなく --muted。 */
+.ai-limit {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.8;
 }
 
 /* 例文。「日本語の文 / その訳」の2行を1つの文字列で持っているので、
@@ -1271,18 +1331,42 @@ header button {
 
 /* ===== ふりがな ===== */
 
-/* ruby は中身が1行に収まるように、行間を文のほうに任せる。 */
+/* ===== 読みのほうが広いときのすきま =====
+ *
+ * 生活[せいかつ] のように、読み (4字 × 10px) が土台 (2字 × 15px) より広いと、
+ * ふつうの ruby は**箱を読みの幅まで広げて**しまう。すると 生活 の前後に
+ * すきまが空いて、文の字づめがそこだけ崩れる。実測でこうなっていた:
+ *
+ *     生活[せいかつ]   +6.6px     達[たっ]     +2.2px
+ *     承[うけたまわ]  +28.2px     過半数[かはんすう] +2.4px
+ *
+ * `ruby-align: center` は効かない (Chrome は少ししかはみ出させてくれない。
+ * 上の数字はそれを入れて測ったもの)。効くのは **rt を流れから外すこと**:
+ * position: absolute にすると ruby の箱は土台そのままの幅になり、読みは
+ * 上に浮いて左右へ自由にはみ出す。同じ実測で、どの語も **+0px** になった。
+ *
+ * 行の高さは .ai-example の line-height: 2.1 が先に空けてあるので、
+ * rt が流れから外れても上の行とぶつからない。
+ * ふりがなの出し入れ (.furigana-off rt { display: none }) もそのまま効く。 */
 .ai-example ruby {
-    ruby-position: over;
+    position: relative;   /* rt (absolute) の位置の基準 */
     line-height: 1;
 }
 
 /* 読みそのもの。小さくするが、読めなくなるほどは下げない (10px)。
-   色は本文と同じ --muted なので、明るいほうでも暗いほうでも沈まない。 */
+   色は本文と同じ --muted なので、明るいほうでも暗いほうでも沈まない。
+   少しつめてあるのは、はみ出す幅が小さいほど、となりの語の読みと
+   ぶつかりにくいため。 */
 .ai-example rt {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
     font-size: 10px;
     line-height: 1.1;
     font-weight: normal;
+    letter-spacing: -0.3px;
     color: var(--muted);
     opacity: 0.9;
 }

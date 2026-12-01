@@ -27,14 +27,21 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
   in `localStorage`. The Nepali table (`tr-ne.js`, ~990 KB) is downloaded only
   when that language is chosen; the two kanji it has no entry for show
   「翻訳なし」.
-- **AI で作る意味と例文** — on the reveal, two small buttons sit under the
-  meaning. 「AIで再生成」 asks Claude for a fresh gloss in the language you are
-  showing (English too), and 「例文を作る」 asks for one short Japanese sentence
-  using the word plus its translation. Anything Claude has produced is labelled
-  「AIによる」 and is saved, so the next person to meet that word sees it with no
-  wait and no second API call; a saved gloss replaces the built-in meaning. If
-  it cannot be fetched, 「取得できませんでした」 appears and whatever was already
-  on screen stays put. Needs the Supabase setup below; without it the buttons
+- **AI で作る意味と例文** — on the reveal, 「意味を再生成」 sits under the
+  meaning and asks Claude for a fresh gloss in the language you are showing
+  (English too). Below it, 「例文を作る」 asks for a short Japanese sentence
+  using the word, and 「例文を再生成」 **adds another one** rather than replacing
+  it: a word collects up to five sentences, shown one at a time with ‹ 2 / 3 ›
+  arrows and a 「場面: 仕事」 label. Each new sentence is asked for in a
+  situation and a grammatical form the word has not used yet, and the sentences
+  it already has are sent along so they are not repeated. Japanese sentences
+  carry furigana, which can be hidden. Both translations (English and Nepali)
+  are written in the same request, so switching language never costs a
+  generation. Anything Claude has produced is labelled 「AIによる」 and is
+  saved, so the next person to meet that word sees it with no wait and no
+  second API call; a saved gloss replaces the built-in meaning. If something
+  cannot be fetched, 「取得できませんでした」 appears and whatever was already on
+  screen stays put. Needs the Supabase setup below; without it the buttons
   simply do not appear, and nothing else changes. Not shown during 対戦.
 - **Light and dark themes** — switched automatically from the OS setting via
   `prefers-color-scheme`. Works down to phone width.
@@ -78,14 +85,19 @@ key must never go in this file.
 
 ### AI content setup (optional)
 
-The 再生成 / 例文を作る buttons need one table and one Edge Function in the same
+The 再生成 / 例文 buttons need two tables and one Edge Function in the same
 Supabase project. Everything they need is in `supabase/`. The site works without
 them — the buttons just stay hidden.
 
-1. **Create the table.** Paste `supabase/ai_content.sql` into the Supabase
-   dashboard's SQL Editor and run it once. It creates `ai_content` with RLS on:
-   anyone may `SELECT`, and there is deliberately no write policy, so the
-   browser can read what has been generated but cannot write to it.
+1. **Create the tables.** Paste `supabase/ai_content.sql` and then
+   `supabase/ai_examples.sql` into the Supabase dashboard's SQL Editor and run
+   each once. `ai_content` holds the glosses (one row per word, language and
+   kind) and `ai_examples` holds the sentences (one row per sentence, up to
+   five per word, with the Japanese and both translations side by side). Both
+   have RLS on: anyone may `SELECT`, and there is deliberately no write policy,
+   so the browser can read what has been generated but cannot write to it.
+   `ai_examples.sql` also copies any sentences already in `ai_content` across,
+   and is safe to run more than once.
 
 2. **Store the Claude API key as a secret** (replace the placeholder with your
    own key — it is never served to the browser):
@@ -164,7 +176,7 @@ Each script prints its per-level counts when it runs.
 | `style.css` | All colours are CSS custom properties; the dark theme only redefines them |
 | `script.js` | All the solo game logic, plus `showScreen`, the ☰ menu and the ⚙ settings |
 | `versus.js` | 対戦: Supabase Realtime, room codes, the lobby, the countdown |
-| `ai.js` | The 再生成 / 例文を作る buttons; reads `ai_content`, calls the `ai` function |
+| `ai.js` | The 再生成 / 例文 buttons; reads `ai_content` + `ai_examples`, calls the `ai` function |
 | `config.js` | Supabase URL and anon key (public by design) |
 | `tr-ne.js` | Generated Nepali translations; loaded at runtime only when नेपाली is chosen |
 | `translate.py` | words.js + data.js → tr-ne.js, via the Claude Message Batches API |
@@ -173,8 +185,9 @@ Each script prints its per-level counts when it runs.
 | `convert_kanji.py` | kanji.json + kanji-jouyou.json → data.js |
 | `convert_words.py` | jlpt-csv/*.csv → words.js |
 | `convert_keys.py` | data.js + words.js → supabase/functions/ai/keys.ts |
-| `supabase/ai_content.sql` | The `ai_content` table and its RLS policy |
-| `supabase/functions/ai/` | The Edge Function that calls Claude and writes the table |
+| `supabase/ai_content.sql` | The `ai_content` table (glosses) and its RLS policy |
+| `supabase/ai_examples.sql` | The `ai_examples` table (up to 5 sentences per word), its RLS policy and the migration from `ai_content` |
+| `supabase/functions/ai/` | The Edge Function that calls Claude and writes the tables |
 | `kanji.json`, `kanji-jouyou.json` | Source kanji data (from kanji-data, see below) |
 | `jlpt-csv/` | Source vocabulary CSVs (from open-anki-jlpt-decks, see below) |
 | `CLAUDE.md` | Working notes on how the project is put together |

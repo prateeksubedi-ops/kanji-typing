@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
     <header>
@@ -81,15 +81,31 @@
             <p id="word-meanings" class="reveal-meanings"></p>
 
             <!-- Claude に作ってもらう意味と例文。中身は ai.js が入れる。
-                 Supabase の設定が無いときと対戦中は箱ごと出さない。 -->
+                 Supabase の設定が無いときと対戦中は箱ごと出さない。
+                 「意味を再生成」が一番上なのは、すぐ上の意味に付くボタンだから。
+                 例文は1つの単語に5つまでためて、‹ 2 / 3 › で1つずつ見る。 -->
             <div id="word-ai" class="ai-box" hidden>
-                <p id="word-ai-example" class="ai-example" hidden></p>
-                <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
-                <button id="word-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
                 <div class="ai-actions">
-                    <button id="word-regen-btn" class="ai-btn">AIで再生成</button>
+                    <button id="word-regen-btn" class="ai-btn">意味を再生成</button>
+                </div>
+
+                <div id="word-ai-sentence" class="ai-sentence" hidden>
+                    <p id="word-ai-context" class="ai-context" hidden></p>
+                    <p id="word-ai-example" class="ai-example"></p>
+                    <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                    <button id="word-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
+                    <div id="word-ai-nav" class="ai-nav" hidden>
+                        <button id="word-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
+                        <span id="word-ai-count" class="ai-count"></span>
+                        <button id="word-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+                    </div>
+                </div>
+
+                <div class="ai-actions">
+                    <button id="word-example-regen-btn" class="ai-btn">例文を再生成</button>
                     <button id="word-example-btn" class="ai-btn">例文を作る</button>
                 </div>
+                <p id="word-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
                 <p id="word-ai-note" class="ai-note" hidden></p>
             </div>
         </div>
@@ -132,13 +148,27 @@
 
             <!-- 単語モードと同じ組。ai.js がこの2組を同じコードで動かす。 -->
             <div id="kanji-ai" class="ai-box" hidden>
-                <p id="kanji-ai-example" class="ai-example" hidden></p>
-                <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
-                <button id="kanji-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
                 <div class="ai-actions">
-                    <button id="kanji-regen-btn" class="ai-btn">AIで再生成</button>
+                    <button id="kanji-regen-btn" class="ai-btn">意味を再生成</button>
+                </div>
+
+                <div id="kanji-ai-sentence" class="ai-sentence" hidden>
+                    <p id="kanji-ai-context" class="ai-context" hidden></p>
+                    <p id="kanji-ai-example" class="ai-example"></p>
+                    <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                    <button id="kanji-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
+                    <div id="kanji-ai-nav" class="ai-nav" hidden>
+                        <button id="kanji-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
+                        <span id="kanji-ai-count" class="ai-count"></span>
+                        <button id="kanji-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+                    </div>
+                </div>
+
+                <div class="ai-actions">
+                    <button id="kanji-example-regen-btn" class="ai-btn">例文を再生成</button>
                     <button id="kanji-example-btn" class="ai-btn">例文を作る</button>
                 </div>
+                <p id="kanji-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
                 <p id="kanji-ai-note" class="ai-note" hidden></p>
             </div>
         </div>
