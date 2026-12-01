@@ -45,3 +45,50 @@ create policy "ai_content read"
     for select
     to anon, authenticated
     using (true);
+
+-- ===== 権限 (grant) =====
+--
+-- RLS とは別の話で、こちらが先に効く。RLS は「どの行を見てよいか」、
+-- grant は「その表にそもそも触ってよいか」。
+--
+-- このプロジェクトは「新しく作った表を API に出す」設定が入っていないので、
+-- grant を書かないと anon から表が見えない。PostgREST は触れない表を
+-- スキーマキャッシュに入れないので、症状は「権限がありません」ではなく
+-- 404 の PGRST205「Could not find the table 'public.ai_content'」になる。
+-- 表はちゃんとあるのに無いと言われるので、ここで必ずつまずく。
+--
+-- service_role にも要る。RLS は通り抜けるが grant は通り抜けないので、
+-- これが無いと Edge Function の upsert だけが静かに失敗する
+-- (関数は console.error に書くだけで、作った意味はそのまま返す)。
+-- bigserial の番号を取るのに、連番 (sequence) の分も要る。
+
+grant usage on schema public to anon, authenticated, service_role;
+
+-- 読むだけ。書きこみは grant しない = ポリシーが無いのと二重に止まる。
+--
+-- **先に全部とりあげてから select だけ返す。** grant を足すだけだと、
+-- よけいな権限が残ったままになる。実際このプロジェクトでは anon に
+-- REFERENCES / TRIGGER / TRUNCATE まで付いていた。
+-- とくに TRUNCATE は RLS を通らない (行を1つも見られない anon が、
+-- 表を丸ごと空にできてしまう) ので、これは消しておかないといけない。
+-- revoke all → grant select なら、何度流しても SELECT だけに落ち着く。
+revoke all on table public.ai_content from anon, authenticated;
+grant select on table public.ai_content to anon, authenticated;
+
+grant select, insert, update, delete
+    on table public.ai_content to service_role;
+grant usage, select on sequence public.ai_content_id_seq to service_role;
+
+-- PostgREST にスキーマキャッシュを読み直させる。これを忘れると、
+-- grant を足しても数十秒〜数分 404 が続く。
+notify pgrst, 'reload schema';
+
+-- ===== 確かめ =====
+-- 流したあと、anon と authenticated は SELECT の1行だけ、
+-- service_role は SELECT / INSERT / UPDATE / DELETE の4行。
+-- anon に TRUNCATE が出ていたら上の revoke が効いていない。
+select grantee, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'public'
+  and table_name = 'ai_content'
+order by grantee, privilege_type;

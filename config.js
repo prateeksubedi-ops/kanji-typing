@@ -16,6 +16,9 @@ const supabaseConfig = {
 //
 // true にするのは、Supabase 側の表 (ai_content) と Edge Function 「ai」を
 // デプロイしたあとだけ。まだなら、押しても「取得できませんでした」しか
-// 出ないので false にしてあります。CLAUDE.md の「AI の意味と例文」→
-// デプロイ を見ること。
-const AI_ENABLED = false;
+// 出ません。CLAUDE.md の「AI の意味と例文」→ デプロイ を見ること。
+//
+// 表も関数もデプロイ済みなので true。
+// もし表や関数を作り直していて一時的に止めたいときは、ここを false に
+// するだけでよく、ゲームの動きは何も変わりません。
+const AI_ENABLED = true;

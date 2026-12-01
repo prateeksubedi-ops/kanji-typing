@@ -833,14 +833,14 @@ Nothing is refused on the host's settings screen any more.
 - `ai.js` … サイト側。`versus.js` の後に読む (`getClient()` を使うので)。
 - **`supabase/` は配らない** (.vercelignore)。配るのは `ai.js` だけ。
 
-### AI_ENABLED (config.js) — いまは false
+### AI_ENABLED (config.js) — いまは true
 - `config.js` の `const AI_ENABLED` が入り口の元栓。**false の間は
   `aiUsable()` が必ず false を返す**ので、「AIで再生成」/「例文を作る」の箱
   (`#word-ai` / `#kanji-ai`) がそもそも出ず、`ai_content` の表も読みに行かない
   (`aiLookup` が入口で返る)。意味は今までどおり words.js / data.js / tr-ne.js の
   ものが出るので、ゲームの動きは何も変わらない。
-- **いま false なのは、表と Edge Function をまだデプロイしていないから。**
-  下の「デプロイ」を済ませてから true にして、同じコミットで出すこと。
+- **表も Edge Function もデプロイ済みなので true。** 表や関数を作り直して
+  いる間など、一時的に止めたいときはここを false にするだけでよい。
 - `aiEnabled()` は `typeof AI_ENABLED` で調べる (tr-ne.js と同じ理由: 一番上の
   `const` は window に付かない)。**無いときは false 扱い** — 勝手に Claude を
   呼んで請求が立つより、何も出ない方が安全なので。
@@ -854,6 +854,27 @@ Nothing is refused on the host's settings screen any more.
   書けるのは関数の中の `service_role` キーだけ (RLS を通り抜ける)。
 - だから anon キーが公開されていても、他人が表をうめ尽くすことはできないし、
   Claude の請求を他人に動かされることもない。
+- **RLS の前に grant がある。** このプロジェクトは新しい表を自動で API に
+  出さない設定なので、`ai_content.sql` の末尾で grant を配っている。
+  ここでつまずくと症状が分かりにくい:
+  - anon に `select` が無い → PostgREST は触れない表をスキーマキャッシュに
+    入れないので、「権限がありません」ではなく **404 の PGRST205
+    「Could not find the table 'public.ai_content'」**になる。表はあるのに
+    無いと言われる。(Data API の Exposed schemas に `public` が入っている
+    ことも要る。)
+  - service_role に grant が無い → RLS は通り抜けるが grant は通り抜けない
+    ので、**Edge Function の upsert だけが静かに失敗する**。関数は
+    console.error に書くだけで作った意味はそのまま返すので、画面は正しく
+    見えるのに表が空のままになる。実際にそうなった。
+  - grant を足したら `notify pgrst, 'reload schema';` を忘れないこと。
+  - anon には `select` だけ。`revoke all` → `grant select` の順で書いてある
+    のは、**TRUNCATE が RLS を通らない**ため (行を1つも読めない anon が表を
+    丸ごと空にできてしまう)。実際 REFERENCES / TRIGGER / TRUNCATE が付いて
+    いたので、足すだけでなく取りあげる形にしてある。
+- 確かめ方 (anon キーだけで全部できる): `select` が 200 で返り、
+  INSERT / UPDATE / DELETE / UPSERT が **42501 permission denied** で
+  ことわられること。TRUNCATE は REST に動詞が無いので外からは試せない
+  (`information_schema.role_table_grants` を見る)。
 
 ### Edge Function 「ai」
 - 入るのは `{ item_key, lang, kind }` の3つだけ。**出題データに無い
@@ -962,11 +983,9 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
   project. Accounts and saved progress are still unbuilt.
 
 ## Planned
-- **Turn `AI_ENABLED` on.** It is `false` in config.js, so the AI box is not on
-  the live site. Deploy the table and the Edge Function first (「AI の意味と例文」
-  → デプロイ), then flip it.
-- AI の意味と例文 is **built**. What is left is polish: there is no rate
-  limiting (anyone who can open the site can spend Claude tokens, one short
+- AI の意味と例文 is **built and live** (`AI_ENABLED = true`; the table, the
+  grants and the Edge Function are deployed). What is left is polish: there is
+  no rate limiting (anyone who can open the site can spend Claude tokens, one short
   Haiku call at a time), nothing ever expires from `ai_content`, and the Edge
   Function is sent only the Japanese headword — giving it the readings and the
   English meanings would make the 超難 glosses better, but it would widen the
