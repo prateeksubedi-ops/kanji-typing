@@ -1485,9 +1485,82 @@ header button {
  * どおりの1列)。
  *
  * ゲーム画面だけが2列になり、ほかの画面 (ホーム・結果・対戦のロビーなど) は
- * 1列のまま、広がりすぎないように真ん中に 720px でそろえるだけ。
+ * 1列のまま、広がりすぎないように真ん中にそろえるだけ。
+ *
+ * **大きさは画面に連れて育つ。** 1024px では今までどおりの大きさ、
+ * 1680px あたりで気持ちよく読める大きさ、1920px で頭打ち。
+ * 全部 clamp(いちばん小さい, 画面に連れた値, いちばん大きい) で書いてある。
+ * 真ん中の値に min(○vw, ○vh) を使っている物があるのは、**横に広くて縦が
+ * 低い窓**のため (1920×800 のような窓で、漢字が縦にはみ出さないようにする)。
  */
 @media (min-width: 1024px) {
+
+    /* --- 大きさの決め方は全部ここ --- */
+    /* 使う所がばらけるので、名前を付けてまとめてある。
+       直すときはこの表だけを見ればよい。 */
+    :root {
+        --d-top: clamp(80px, 5.8vw, 108px);        /* ヘッダーのぶんの余白 */
+        --d-gap: clamp(40px, 4vw, 80px);           /* 2列の間 */
+
+        --d-word: clamp(88px, min(9.4vw, 16vh), 168px);    /* 単語 */
+        --d-kanji: clamp(150px, min(13vw, 23vh), 232px);   /* 漢字 (1文字なので大きく) */
+
+        --d-input-w: clamp(360px, 31vw, 560px);    /* 入力欄 = ボタンの行の幅 */
+        --d-input-font: clamp(26px, 1.8vw, 32px);
+        --d-input-pad: clamp(10px, 0.9vw, 16px);
+        --d-label-w: clamp(80px, 6vw, 108px);      /* 音読み / 訓読み のラベル */
+        --d-label-font: clamp(20px, 1.45vw, 26px);
+        --d-row-gap: clamp(16px, 1.4vw, 26px);     /* ラベルと入力欄の間 */
+
+        --d-pill-font: clamp(16px, 1.3vw, 23px);   /* 前へ / わからない・次へ */
+        --d-pill-pad: clamp(10px, 1vw, 18px);
+        --d-hint: clamp(11px, 0.85vw, 15px);       /* その下の Ctrl+F など */
+
+        --d-feedback: clamp(22px, 1.45vw, 26px);   /* 正解 ! / スキップ */
+        --d-readings: clamp(20px, 1.9vw, 34px);    /* 読み */
+        --d-meaning: clamp(14px, 1.25vw, 22px);    /* 意味 */
+        --d-example: clamp(15px, 1.3vw, 23px);     /* 例文 */
+        --d-furigana: clamp(10px, 0.75vw, 13px);   /* そのふりがな */
+        --d-small-btn: clamp(12px, 0.95vw, 17px);  /* 言語の切りかえ / AI の小さなボタン */
+        --d-tiny: clamp(11px, 0.8vw, 14px);        /* 場面・例文の番号・ふだ */
+
+        --d-header-icon: clamp(24px, 1.9vw, 34px); /* ☰ ⚙ ✕ */
+        --d-header-count: clamp(17px, 1.35vw, 24px);  /* 3 / 20 */
+    }
+
+    /* ヘッダーのぶんの余白も、ヘッダーが大きくなるのに合わせて広げる。 */
+    body {
+        padding-top: var(--d-top);
+    }
+
+    /* --- ヘッダー (☰ · 3 / 20 · ⚙ ✕) --- */
+    header {
+        padding: clamp(16px, 1.1vw, 22px) clamp(16px, 1.4vw, 28px);
+    }
+
+    header button {
+        font-size: var(--d-header-icon);
+        line-height: 1.1;
+    }
+
+    .header-side {
+        gap: clamp(2px, 0.6vw, 12px);
+    }
+
+    #progress {
+        font-size: var(--d-header-count);
+    }
+
+    /* ☰ のメニューは、大きくなったヘッダーの下にずらす
+       (スマホの 56px のままだと、ヘッダーに重なってしまう)。 */
+    #menu-panel {
+        top: calc(var(--d-top) - 24px);
+        left: clamp(12px, 1vw, 22px);
+    }
+
+    #menu-panel button {
+        font-size: clamp(17px, 1.1vw, 20px);
+    }
 
     /* --- ゲーム画面 = 左右2列 --- */
 
@@ -1498,7 +1571,7 @@ header button {
         display: none;
     }
 
-    /* 左 55 : 右 40 (のこりは間のすきま)。
+    /* 左 54 : 右 41 (のこりは間のすきま)。1680px のとき 左 814 / 右 618。
        body が縦の flex なので flex: 1 で下まで伸ばし、行がそのぶん高くなる。
        行の高さが「画面いっぱい」で固定されるので、align-items: center で
        まん中に置いた左の列は、右に答えが出ても**動かない**。
@@ -1506,11 +1579,11 @@ header button {
     #game,
     #kanji-game {
         display: grid;
-        grid-template-columns: minmax(0, 55fr) minmax(0, 40fr);
-        gap: 48px;
+        grid-template-columns: minmax(0, 54fr) minmax(0, 41fr);
+        gap: var(--d-gap);
         align-items: center;
         box-sizing: border-box;
-        width: min(1180px, 100%);
+        width: min(1500px, 100%);
         margin: 0 auto;
         flex: 1;
     }
@@ -1527,15 +1600,15 @@ header button {
 
     /* 答えの箱。中身がはみ出したときは、ページではなくこの箱だけが
        縦にスクロールする (ゲームの画面は動かないほうがよい)。
-       160px = 上のヘッダーのぶん 80px + 下のすきま。 */
+       高さは「画面 − ヘッダーのぶん − 下のすきま」。 */
     .answer-panel {
         display: block;
         box-sizing: border-box;
-        padding: 22px 24px;
+        padding: clamp(22px, 1.9vw, 36px) clamp(24px, 2vw, 40px);
         border: 1.5px solid var(--border);
         border-radius: 18px;
         background-color: var(--dialog-bg);
-        max-height: calc(100vh - 160px);
+        max-height: calc(100vh - var(--d-top) - 40px);
         overflow-y: auto;
     }
 
@@ -1543,6 +1616,7 @@ header button {
     .answer-panel #result,
     .answer-panel #kanji-result {
         margin-top: 0;
+        font-size: var(--d-feedback);
     }
 
     /* 箱の幅をそのまま使う (スマホ用の 420px は要らない)。 */
@@ -1550,11 +1624,53 @@ header button {
         max-width: none;
     }
 
+    /* 箱の中の文字も画面に連れて大きくする。
+       .answer-panel を頭に付けてあるので、スマホ用の指定には触らない。 */
+    .answer-panel #word-readings,
+    .answer-panel #reveal-readings {
+        font-size: var(--d-readings);
+    }
+
+    .answer-panel .reveal {
+        font-size: var(--d-meaning);
+    }
+
+    .answer-panel .reveal-meanings {
+        font-size: var(--d-meaning);
+    }
+
+    .answer-panel .ai-example {
+        font-size: var(--d-example);
+    }
+
+    .answer-panel .ai-example rt {
+        font-size: var(--d-furigana);
+    }
+
+    .answer-panel .lang-toggle button,
+    .answer-panel .ai-actions button {
+        font-size: var(--d-small-btn);
+        padding: clamp(4px, 0.45vw, 8px) clamp(14px, 1.1vw, 22px);
+    }
+
+    .answer-panel .ai-context,
+    .answer-panel .ai-count,
+    .answer-panel .ai-limit,
+    .answer-panel .ai-tag,
+    .answer-panel .furigana-btn {
+        font-size: var(--d-tiny);
+    }
+
+    .answer-panel .ai-arrow {
+        width: clamp(26px, 2.1vw, 38px);
+        font-size: var(--d-small-btn);
+    }
+
     /* まだ答えが出ていないときの、静かな案内。 */
     .panel-hint {
         display: block;
         margin: 0;
-        font-size: 14px;
+        font-size: var(--d-small-btn);
         color: var(--muted);
         opacity: 0.7;
     }
@@ -1569,31 +1685,63 @@ header button {
         display: none;
     }
 
-    /* --- 左の列は大きく --- */
+    /* --- 左の列 --- */
 
     #word {
-        font-size: 88px;
-        margin: 24px auto;
+        font-size: var(--d-word);
+        margin: clamp(24px, 2vw, 40px) auto;
+        padding: clamp(16px, 1.3vw, 24px) clamp(40px, 3.4vw, 62px);
     }
 
     #kanji {
-        font-size: 150px;
+        font-size: var(--d-kanji);
+        margin: clamp(20px, 1.8vw, 34px) auto;
+        padding: clamp(12px, 1.2vw, 22px) clamp(24px, 2.6vw, 48px);
     }
 
     /* 入力欄とボタンの行は、必ず同じ幅にしておく
        (CLAUDE.md の「Do not change: the two-slot button row」)。 */
     #answer,
     .reading-row input {
-        font-size: 26px;
-        width: min(360px, 100%);
+        font-size: var(--d-input-font);
+        padding: var(--d-input-pad);
+        width: var(--d-input-w);
     }
 
     .nav-row {
-        width: min(360px, 100%);
+        width: var(--d-input-w);
+        margin-top: clamp(24px, 2vw, 38px);
     }
 
     .pill-btn {
-        font-size: 16px;
+        font-size: var(--d-pill-font);
+        padding: var(--d-pill-pad) 4px;
+    }
+
+    .hint {
+        font-size: var(--d-hint);
+    }
+
+    .review-tag {
+        font-size: var(--d-tiny);
+    }
+
+    /* 漢字モードの行: ラベル + すきま + 入力欄。
+       ボタンの行は入力欄の真下にそろえたいので、(ラベル + すきま) の半分だけ
+       右にずらす。**3つとも同じ変数から計算しているので、ラベルの幅や
+       すきまを変えても、ずらす量が勝手に付いてくる。** */
+    #kanji-game .reading-row {
+        gap: var(--d-row-gap);
+        margin-bottom: var(--d-row-gap);
+    }
+
+    #kanji-game .reading-row label {
+        width: var(--d-label-w);
+        font-size: var(--d-label-font);
+    }
+
+    #kanji-game .nav-row {
+        transform: translateX(calc((var(--d-label-w) + var(--d-row-gap)) / 2));
     }
 
     /* --- 対戦: 進みぐあいを右の箱の中に出す --- */
@@ -1611,6 +1759,44 @@ header button {
         border-bottom: 1px solid var(--line);
         border-radius: 0;
         background-color: transparent;
+    }
+
+    /* ロビーで出ているときは、箱のまま少し広げる。 */
+    #versus-hud {
+        width: min(560px, 100%);
+    }
+
+    /* 時計・バー・点数も画面に連れて大きくする
+       (ゲーム画面でもロビーでも同じ見た目にしたいので .answer-panel は付けない)。 */
+    #versus-timer {
+        font-size: clamp(32px, 2.4vw, 44px);
+    }
+
+    #versus-note {
+        font-size: clamp(13px, 0.95vw, 17px);
+    }
+
+    .bar-row {
+        gap: clamp(10px, 0.9vw, 16px);
+        padding: clamp(5px, 0.5vw, 9px) 0;
+    }
+
+    .bar-name {
+        width: clamp(92px, 7vw, 130px);
+        font-size: clamp(14px, 1.1vw, 19px);
+    }
+
+    .bar-track {
+        height: clamp(12px, 1vw, 18px);
+    }
+
+    .bar-score {
+        width: clamp(26px, 2.2vw, 38px);
+        font-size: clamp(14px, 1.1vw, 19px);
+    }
+
+    .bar-tag {
+        font-size: clamp(11px, 0.8vw, 14px);
     }
 
     /* HUD が入っているときは、案内の文は要らない。 */

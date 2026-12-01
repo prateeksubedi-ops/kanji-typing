@@ -53,7 +53,9 @@ Live at **https://kanji-typing-xi.vercel.app**
   everything that appears when the answer is revealed (readings, meaning,
   example sentence) goes into a panel on the right, so nothing on the left
   moves when you answer. During 対戦 that panel holds the live scoreboard.
-  Below 1024px the layout is exactly the single column it has always been.
+  Everything on that layout — the kanji, the boxes, the buttons, the panel and
+  its text — grows smoothly with the window up to about 1920px. Below 1024px
+  the layout is exactly the single column it has always been.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
   while the IME is still composing, and katakana input is accepted wherever
   hiragana is (and vice versa).

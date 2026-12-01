@@ -304,18 +304,43 @@ button that can move you forward, and its role is derived from state in
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=15` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=16` — bump that when a CSS change seems to do nothing.
 
 ## Done: 広い画面のレイアウト (1024px 以上)
 
 スマホの見た目は**1ピクセルも変えていない**。1024px 以上のときだけ、
 ゲーム画面が左右2列になる (`@media (min-width: 1024px)`, style.css の一番下)。
 
-- 左 (55) = 問題・入力欄・前へ / わからない・次へ とショートカットの案内。
-  右 (40) = 答えの箱 (`.answer-panel`)。答えを見せたときに出る物は全部そこに
+- 左 (54) = 問題・入力欄・前へ / わからない・次へ とショートカットの案内。
+  右 (41) = 答えの箱 (`.answer-panel`)。答えを見せたときに出る物は全部そこに
   入る: 正解 / スキップ の文、読み、言語の切りかえ、意味と 意味を再生成、
   例文 (場面のふだ・‹ 1 / 3 ›・ふりがなの出し入れ・例文を作る / 再生成)。
+  2列ぜんたいは `width: min(1500px, 100%)` で中央にそろえる。
 - まだ答えが出ていないときは「答えるとここに表示されます」(`.panel-hint`)。
+
+### 大きさは画面に連れて育つ (clamp)
+- 1024px で今までどおり、1680px あたりで狙いどおり、1920px で頭打ち。
+  **決め方は `@media` のいちばん上の `:root` の変数ひとそろいに全部まとめて
+  ある** (`--d-kanji` `--d-input-w` `--d-readings` …)。大きさを直すときは
+  その表だけを見ればよく、下の規則は変数を使うだけにしてある。
+- 真ん中の値が `min(○vw, ○vh)` になっている物 (`--d-word` / `--d-kanji`) は
+  **横に広くて縦が低い窓**のため。これが無いと 1920×800 のような窓で漢字が
+  縦にはみ出す。実測 1100×560 でも左の列は 358px に収まった。
+- 入力欄・ボタンの行・ラベルは**同じ変数から**作る。漢字モードの
+  `transform: translateX(calc((var(--d-label-w) + var(--d-row-gap)) / 2))` も
+  同じ変数なので、ラベルの幅やすきまを変えても真下にそろったままになる
+  (実測 1680px で入力欄とボタンの行が 299→820px でぴったり重なった)。
+- 1680×1030 での実測: 単語 158px / 漢字 218px、入力欄 521×68px (文字 30px)、
+  前へ・次へ 67px (文字 22px)、案内 14px、箱の幅 618px、読み 32px、
+  正解の文 24px、意味 21px、例文 22px、ふりがな 12px、☰ 32px、
+  カウンター 23px (どちらもスマホの約1.33倍)。
+- **ヘッダーが大きくなるので `#menu-panel` の `top` も動かす**
+  (`calc(var(--d-top) - 24px)`)。スマホの 56px のままだと、1680px では
+  ヘッダー (74px) に重なってしまう。☰ そのものは 41×37px になり、
+  大きな画面でも見失わない。
+- 対戦の HUD (時計・バー・点数・一行メモ) も同じように育てる。
+  `.answer-panel` を頭に付けていないので、**ロビーで出ているときも同じ
+  大きさ**になる。
 
 ### 入れ物は HTML、切りかえは display: contents
 - `#game` / `#kanji-game` の中身を `.game-left` と `.game-right >
@@ -331,8 +356,10 @@ button that can move you forward, and its role is derived from state in
   出ても動かない** (実測: 答えの箱が 258px → 558px に伸びても、左の列の
   上端は 173px のまま)。
 - 箱の中身がはみ出したときは、**ページではなく箱だけ**が縦にスクロールする
-  (`max-height: calc(100vh - 160px)` + `overflow-y: auto`)。1280×720 で
-  箱の中に 650px ぶん余らせても、ページのスクロールは 0 だった。
+  (`max-height: calc(100vh - var(--d-top) - 40px)` + `overflow-y: auto`)。
+  1100×560 で箱の中に 540px ぶん余らせても、ページのスクロールは 0 のまま
+  箱だけが動いた。**例文が5つたまっていても箱は高くならない** — 出るのは
+  いつも1文だけで、増えるのは ‹ 1 / 5 › の行だけだから。
 - 振り返り (前へ) も同じ道を通る (`fillWordReveal` / `fillKanjiReveal`)。
 
 ### `.revealed` と `placeHud()` (script.js)
@@ -352,10 +379,12 @@ button that can move you forward, and its role is derived from state in
   中央にそろえるだけ。`.panel-box` (このサイトについて / 設定) は 600px。
 
 ### 確かめたこと
-1920×1031 / 1280×720 / 390×800 (iframe) の3つ、明暗どちらでも。390px では
-横スクロールなし・見た目は前と同じ。対戦はレースと早押しを2人 (別ウィンドウ
-= 別の `createClient`) で動かして、HUD が箱に入ること、レースは答えで
-バーが消えて時計が残ること、早押しは点数が残ることを見た。
+1920×975 / 1680×1030 / 1280×720 / 1100×560 / 390×800 (せまい方は iframe)、
+明暗どちらでも。390px では横スクロールなし・大きさも見た目も前と同じ
+(漢字 80px、入力欄 300×50px、`.answer-panel` は `display: contents` のまま)。
+対戦はレースと早押しを2人 (別ウィンドウ = 別の `createClient`) で動かして、
+HUD が箱に入ること、レースは答えでバーが消えて時計が残ること、早押しは
+点数が残ることを見た。
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -728,7 +757,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=15`.
+- `index.html` links `style.css?v=16`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
