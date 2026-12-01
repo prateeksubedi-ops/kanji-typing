@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=14">
+    <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
     <header>
@@ -54,122 +54,145 @@
         <button id="start-btn">スタート</button>
     </section>
 
+    <!-- 単語モード。広い画面 (1024px 以上) では左右2列になる:
+         左 = 問題と入力、右 = 答えの箱。せまい画面では .game-left /
+         .game-right / .answer-panel が display: contents なので
+         「箱が無い」のと同じになり、今までどおり上から下へ1列にならぶ。 -->
     <section id="game" hidden>
-        <p id="word-review-tag" class="review-tag" hidden>振り返り中</p>
-        <p id="word">漢字</p>
-        <input id="answer" type="text" placeholder="よみにゅうりょく">
+        <div class="game-left">
+            <p id="word-review-tag" class="review-tag" hidden>振り返り中</p>
+            <p id="word">漢字</p>
+            <input id="answer" type="text" placeholder="よみにゅうりょく">
 
-        <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
-             役がどちらかは script.js の drawNavRow が決める。
-             下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
-        <div class="nav-row" id="word-nav-row">
-            <div class="nav-cell">
-                <button id="word-prev-btn" class="pill-btn">前へ</button>
-                <span class="hint">Ctrl+F</span>
-            </div>
-            <div class="nav-cell">
-                <button id="word-action-btn" class="pill-btn">わからない</button>
-                <span id="word-action-hint" class="hint">Ctrl+J</span>
+            <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
+                 役がどちらかは script.js の drawNavRow が決める。
+                 下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
+            <div class="nav-row" id="word-nav-row">
+                <div class="nav-cell">
+                    <button id="word-prev-btn" class="pill-btn">前へ</button>
+                    <span class="hint">Ctrl+F</span>
+                </div>
+                <div class="nav-cell">
+                    <button id="word-action-btn" class="pill-btn">わからない</button>
+                    <span id="word-action-hint" class="hint">Ctrl+J</span>
+                </div>
             </div>
         </div>
 
-        <p id="result"></p>
-        <div id="word-answer" class="reveal">
-            <p id="word-readings"></p>
-            <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
-            <div id="word-lang-toggle" class="lang-toggle" hidden></div>
-            <p id="word-meanings" class="reveal-meanings"></p>
+        <div class="game-right">
+            <div class="answer-panel">
+                <!-- 広い画面で、まだ答えが出ていないときだけ出る案内。
+                     対戦中はここに進みぐあい (#versus-hud) が入る。 -->
+                <p class="panel-hint">答えるとここに表示されます</p>
 
-            <!-- Claude に作ってもらう意味と例文。中身は ai.js が入れる。
-                 Supabase の設定が無いときと対戦中は箱ごと出さない。
-                 「意味を再生成」が一番上なのは、すぐ上の意味に付くボタンだから。
-                 例文は1つの単語に5つまでためて、‹ 2 / 3 › で1つずつ見る。 -->
-            <div id="word-ai" class="ai-box" hidden>
-                <div class="ai-actions">
-                    <button id="word-regen-btn" class="ai-btn">意味を再生成</button>
-                </div>
+                <p id="result"></p>
+                <div id="word-answer" class="reveal">
+                    <p id="word-readings"></p>
+                    <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
+                    <div id="word-lang-toggle" class="lang-toggle" hidden></div>
+                    <p id="word-meanings" class="reveal-meanings"></p>
 
-                <div id="word-ai-sentence" class="ai-sentence" hidden>
-                    <p id="word-ai-context" class="ai-context" hidden></p>
-                    <p id="word-ai-example" class="ai-example"></p>
-                    <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
-                    <button id="word-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
-                    <div id="word-ai-nav" class="ai-nav" hidden>
-                        <button id="word-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
-                        <span id="word-ai-count" class="ai-count"></span>
-                        <button id="word-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+                    <!-- Claude に作ってもらう意味と例文。中身は ai.js が入れる。
+                         Supabase の設定が無いときと対戦中は箱ごと出さない。
+                         「意味を再生成」が一番上なのは、すぐ上の意味に付くボタンだから。
+                         例文は1つの単語に5つまでためて、‹ 2 / 3 › で1つずつ見る。 -->
+                    <div id="word-ai" class="ai-box" hidden>
+                        <div class="ai-actions">
+                            <button id="word-regen-btn" class="ai-btn">意味を再生成</button>
+                        </div>
+
+                        <div id="word-ai-sentence" class="ai-sentence" hidden>
+                            <p id="word-ai-context" class="ai-context" hidden></p>
+                            <p id="word-ai-example" class="ai-example"></p>
+                            <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                            <button id="word-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
+                            <div id="word-ai-nav" class="ai-nav" hidden>
+                                <button id="word-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
+                                <span id="word-ai-count" class="ai-count"></span>
+                                <button id="word-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+                            </div>
+                        </div>
+
+                        <div class="ai-actions">
+                            <button id="word-example-regen-btn" class="ai-btn">例文を再生成</button>
+                            <button id="word-example-btn" class="ai-btn">例文を作る</button>
+                        </div>
+                        <p id="word-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
+                        <p id="word-ai-note" class="ai-note" hidden></p>
                     </div>
                 </div>
-
-                <div class="ai-actions">
-                    <button id="word-example-regen-btn" class="ai-btn">例文を再生成</button>
-                    <button id="word-example-btn" class="ai-btn">例文を作る</button>
-                </div>
-                <p id="word-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
-                <p id="word-ai-note" class="ai-note" hidden></p>
             </div>
         </div>
     </section>
 
+    <!-- 漢字モード。単語モードと同じ2列のつくり (上の説明を見ること)。 -->
     <section id="kanji-game" hidden>
-        <p id="review-tag" class="review-tag" hidden>振り返り中</p>
-        <p id="kanji">山</p>
+        <div class="game-left">
+            <p id="review-tag" class="review-tag" hidden>振り返り中</p>
+            <p id="kanji">山</p>
 
-        <div class="reading-row" id="on-row">
-            <label for="on-answer">音読み</label>
-            <input id="on-answer" type="text" placeholder="おんよみ">
-        </div>
-
-        <div class="reading-row" id="kun-row">
-            <label for="kun-answer">訓読み</label>
-            <input id="kun-answer" type="text" placeholder="くんよみ">
-        </div>
-
-        <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
-             役がどちらかは script.js の drawNavRow が決める。
-             下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
-        <div class="nav-row" id="kanji-nav-row">
-            <div class="nav-cell">
-                <button id="prev-btn" class="pill-btn">前へ</button>
-                <span class="hint">Ctrl+F</span>
+            <div class="reading-row" id="on-row">
+                <label for="on-answer">音読み</label>
+                <input id="on-answer" type="text" placeholder="おんよみ">
             </div>
-            <div class="nav-cell">
-                <button id="action-btn" class="pill-btn">わからない</button>
-                <span id="action-hint" class="hint">Ctrl+J</span>
+
+            <div class="reading-row" id="kun-row">
+                <label for="kun-answer">訓読み</label>
+                <input id="kun-answer" type="text" placeholder="くんよみ">
             </div>
-        </div>
 
-        <p id="kanji-result"></p>
-        <div id="all-readings" class="reveal">
-            <p id="reveal-readings"></p>
-            <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
-            <div id="kanji-lang-toggle" class="lang-toggle" hidden></div>
-            <p id="reveal-meanings" class="reveal-meanings"></p>
-
-            <!-- 単語モードと同じ組。ai.js がこの2組を同じコードで動かす。 -->
-            <div id="kanji-ai" class="ai-box" hidden>
-                <div class="ai-actions">
-                    <button id="kanji-regen-btn" class="ai-btn">意味を再生成</button>
+            <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
+                 役がどちらかは script.js の drawNavRow が決める。
+                 下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
+            <div class="nav-row" id="kanji-nav-row">
+                <div class="nav-cell">
+                    <button id="prev-btn" class="pill-btn">前へ</button>
+                    <span class="hint">Ctrl+F</span>
                 </div>
+                <div class="nav-cell">
+                    <button id="action-btn" class="pill-btn">わからない</button>
+                    <span id="action-hint" class="hint">Ctrl+J</span>
+                </div>
+            </div>
+        </div>
 
-                <div id="kanji-ai-sentence" class="ai-sentence" hidden>
-                    <p id="kanji-ai-context" class="ai-context" hidden></p>
-                    <p id="kanji-ai-example" class="ai-example"></p>
-                    <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
-                    <button id="kanji-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
-                    <div id="kanji-ai-nav" class="ai-nav" hidden>
-                        <button id="kanji-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
-                        <span id="kanji-ai-count" class="ai-count"></span>
-                        <button id="kanji-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+        <div class="game-right">
+            <div class="answer-panel">
+                <p class="panel-hint">答えるとここに表示されます</p>
+
+                <p id="kanji-result"></p>
+                <div id="all-readings" class="reveal">
+                    <p id="reveal-readings"></p>
+                    <!-- 翻訳の言語を2つえらんでいるときだけ出る切りかえ。中身は JS が作る。 -->
+                    <div id="kanji-lang-toggle" class="lang-toggle" hidden></div>
+                    <p id="reveal-meanings" class="reveal-meanings"></p>
+
+                    <!-- 単語モードと同じ組。ai.js がこの2組を同じコードで動かす。 -->
+                    <div id="kanji-ai" class="ai-box" hidden>
+                        <div class="ai-actions">
+                            <button id="kanji-regen-btn" class="ai-btn">意味を再生成</button>
+                        </div>
+
+                        <div id="kanji-ai-sentence" class="ai-sentence" hidden>
+                            <p id="kanji-ai-context" class="ai-context" hidden></p>
+                            <p id="kanji-ai-example" class="ai-example"></p>
+                            <!-- ふりがなの出し入れ。例文にふりがなが付いているときだけ出る。 -->
+                            <button id="kanji-furigana-btn" class="furigana-btn" hidden>ふりがなを隠す</button>
+                            <div id="kanji-ai-nav" class="ai-nav" hidden>
+                                <button id="kanji-ai-prev" class="ai-arrow" aria-label="前の例文">‹</button>
+                                <span id="kanji-ai-count" class="ai-count"></span>
+                                <button id="kanji-ai-next" class="ai-arrow" aria-label="次の例文">›</button>
+                            </div>
+                        </div>
+
+                        <div class="ai-actions">
+                            <button id="kanji-example-regen-btn" class="ai-btn">例文を再生成</button>
+                            <button id="kanji-example-btn" class="ai-btn">例文を作る</button>
+                        </div>
+                        <p id="kanji-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
+                        <p id="kanji-ai-note" class="ai-note" hidden></p>
                     </div>
                 </div>
-
-                <div class="ai-actions">
-                    <button id="kanji-example-regen-btn" class="ai-btn">例文を再生成</button>
-                    <button id="kanji-example-btn" class="ai-btn">例文を作る</button>
-                </div>
-                <p id="kanji-ai-limit" class="ai-limit" hidden>例文は5つまで</p>
-                <p id="kanji-ai-note" class="ai-note" hidden></p>
             </div>
         </div>
     </section>

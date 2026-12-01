@@ -50,6 +50,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
   input(s) → the 前へ / わからない / 次へ row → feedback → the revealed answer.
   The revealed answer is: readings → 言語の切りかえ → the meaning → the AI box
   (ふりがな付きの例文 + 再生成 / 例文を作る) — see 「AI の意味と例文」 below.
+  The first four live in `.game-left`, the feedback and the answer in
+  `.game-right > .answer-panel`. Those wrappers are `display: contents` until
+  1024px, so this list is also the order on a phone — see 「広い画面の
+  レイアウト」 below before touching them.
 - There is NO footer. The license credits required by KANJIDIC (EDRDG, CC BY-SA
   4.0) and Jonathan Waller's JLPT lists (tanos.co.uk, CC BY) live in
   `#about-panel` — see 「このサイトについて」 below. They are a license
@@ -300,7 +304,58 @@ button that can move you forward, and its role is derived from state in
   to sit directly under it, reset to `none` under 480px where the label stacks above.
 - Both game screens lost their `<h1>` so the kanji/word is the focus; the header
   (☰ / 「3 / 20」 / ⚙) stays visible throughout.
-- `index.html` links `style.css?v=14` — bump that when a CSS change seems to do nothing.
+- `index.html` links `style.css?v=15` — bump that when a CSS change seems to do nothing.
+
+## Done: 広い画面のレイアウト (1024px 以上)
+
+スマホの見た目は**1ピクセルも変えていない**。1024px 以上のときだけ、
+ゲーム画面が左右2列になる (`@media (min-width: 1024px)`, style.css の一番下)。
+
+- 左 (55) = 問題・入力欄・前へ / わからない・次へ とショートカットの案内。
+  右 (40) = 答えの箱 (`.answer-panel`)。答えを見せたときに出る物は全部そこに
+  入る: 正解 / スキップ の文、読み、言語の切りかえ、意味と 意味を再生成、
+  例文 (場面のふだ・‹ 1 / 3 ›・ふりがなの出し入れ・例文を作る / 再生成)。
+- まだ答えが出ていないときは「答えるとここに表示されます」(`.panel-hint`)。
+
+### 入れ物は HTML、切りかえは display: contents
+- `#game` / `#kanji-game` の中身を `.game-left` と `.game-right >
+  .answer-panel` で包んだ。**せまい画面ではこの3つが `display: contents`**
+  = 箱として扱われないので、中身はそのまま `<section>` の直接の子としてならぶ。
+  だからマージンの重なりもならび順も、包む前とまったく同じになる。
+  広い画面の `@media` で `block` に戻して、はじめて箱になる。
+- `#game` / `#kanji-game` が `display: grid` になるので、**`[hidden]` の
+  指定も一緒に書いてある**。これが無いと showScreen で隠した画面が出たままに
+  なる (CLAUDE.md の「Notes」の1つめの罠そのもの)。
+- 行は1つだけで、`flex: 1` で画面の高さいっぱいに伸びる。行の高さが固定
+  されるので、`align-items: center` でまん中に置いた**左の列は、右に答えが
+  出ても動かない** (実測: 答えの箱が 258px → 558px に伸びても、左の列の
+  上端は 173px のまま)。
+- 箱の中身がはみ出したときは、**ページではなく箱だけ**が縦にスクロールする
+  (`max-height: calc(100vh - 160px)` + `overflow-y: auto`)。1280×720 で
+  箱の中に 650px ぶん余らせても、ページのスクロールは 0 だった。
+- 振り返り (前へ) も同じ道を通る (`fillWordReveal` / `fillKanjiReveal`)。
+
+### `.revealed` と `placeHud()` (script.js)
+- `setRevealed(section, on)` が `.revealed` を付け外しする。**付けるのは
+  `fillWordReveal` / `fillKanjiReveal`、外すのは `showWord` / `showKanji`**
+  の2か所ずつだけ。早押しも振り返りもこの4つを通るので、ほかに足さない。
+  CSS はこれを見て、案内の文と答えを入れかえる。
+- 対戦の `#versus-hud` は `<section>` の外にあるので、ふだんは今出ている画面
+  の下に出る (ロビーで観戦しているときはそれでよい)。広い画面でゲーム中の
+  ときだけ `placeHud()` が**要素を箱の中へ動かす**。動かすだけなので、バーも
+  時計も versus.js が書いた中身のまま動く。何度呼んでもよい (同じ場所なら
+  何もしない)。`showScreen()` と `resize` から呼ぶ。
+- レース / タイムアタックは、答えが出たらバーを引っこめて答えに場所をゆずる
+  (時計は残す)。早押しは点数が画面の全部なので出しっぱなし — その分かれ目が
+  `placeHud()` の付ける `.hud-quiz` (= script.js の `versusQuiz`)。
+- ホーム・結果・対戦のロビーなどは1列のまま、`width: min(720px, 100%)` で
+  中央にそろえるだけ。`.panel-box` (このサイトについて / 設定) は 600px。
+
+### 確かめたこと
+1920×1031 / 1280×720 / 390×800 (iframe) の3つ、明暗どちらでも。390px では
+横スクロールなし・見た目は前と同じ。対戦はレースと早押しを2人 (別ウィンドウ
+= 別の `createClient`) で動かして、HUD が箱に入ること、レースは答えで
+バーが消えて時計が残ること、早押しは点数が残ることを見た。
 
 ## Done: ゲームをやめる (✕ / Esc)
 - `#exit-btn` (✕, `aria-label="ゲームを終了"`) sits after ⚙ in the header. It is
@@ -673,7 +728,7 @@ Nothing is refused on the host's settings screen any more.
   `onPresenceSync` からも呼ぶ (結果画面が出ていなければ何もしない)。
 - 振り返りの行はソロの結果画面と同じ `.skipped-item` を使い回し、左に
   `.review-mark` (✓ / ✕) を足しただけ。
-- `index.html` links `style.css?v=14`.
+- `index.html` links `style.css?v=15`.
 
 ## Done: 対戦 ステップ3 (タイムアタック) — versus.js
 
@@ -919,8 +974,16 @@ Nothing is refused on the host's settings screen any more.
 ### 例文のばらつき (場面と文の形)
 - `CONTEXTS` は11個 (日常生活 / 仕事 / 学校 / 旅行 / ニュース・社会 /
   気持ち・人間関係 / 買い物 / 健康 / 趣味 / カジュアルな会話 / 丁寧な場面)。
-  `pickUnused()` が**その単語でまだ使っていない場面から無作為に**選ぶ。
+  **場面はこちらで決めない。** `unusedOnes()` が「その単語でまだ使っていない
+  場面」を全部わたし、**いちばん自然に収まるものを Claude に選ばせて**、
+  選んだ場面を文と一緒に返してもらう (`EXAMPLE_SCHEMA` の `context`)。
+  無作為に決めると、語によっては合わない場面が当たって文のほうが不自然に
+  なる — 場面は文のためにあるので、合わない場面は使わせない。
   11 > 5 なので、5つたまるまで場面がかぶることはない。
+- `EXAMPLE_SCHEMA` で `context` が `ja` より**前**にあるのはわざと。
+  先に場面を決めてから文を書く順になるので、選んだ場面と文が食いちがいにくい。
+  返ってきた名前がわたした中に無いときだけ、こちらで1つ選ぶ
+  (`pickRandom(offer)`) — ふだ「場面: 仕事」に出す物なので、空では困る。
 - `FORMS` は6つ (過去 / 否定 / 疑問 / 〜たい / 〜ている / ふつうの形)。
   形は表にしまっていない — **今ある文から読み取る** (`used()`)。列を1つ
   増やすより軽く、読み取りで十分当たる。
@@ -1091,6 +1154,7 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
 気づきにくい。
 
 ## Deployment
+- Live site: https://kanji-typing-xi.vercel.app
 - Repo: https://github.com/prateeksubedi-ops/kanji-typing (public, branch `main`).
 - Hosted on Vercel as a static site. No build step, no framework preset
   (Framework Preset: Other, no build command, output directory = the repo root).

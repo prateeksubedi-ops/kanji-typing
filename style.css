@@ -1456,3 +1456,204 @@ header button {
 .ai-note[hidden] {
     display: none;
 }
+
+/* ===== 広い画面のための入れ物 (せまい画面では「無い」ことにする) =====
+ *
+ * ゲーム画面の中身は、広い画面では左右2列になる。その2列と、右の列に置く
+ * 答えの箱 (カード) のための入れ物。
+ *
+ * せまい画面では display: contents にしてある。これは「この箱そのものは
+ * 箱として扱わない」という指定で、中身がそのまま <section> の直接の子として
+ * ならぶ。だから**スマホの見た目は入れ物を足す前とまったく同じ**になる
+ * (マージンの重なりも、ならび順も変わらない)。
+ * 下の @media (min-width: 1024px) で block に戻して、はじめて箱になる。 */
+.game-left,
+.game-right,
+.answer-panel {
+    display: contents;
+}
+
+/* 「答えるとここに表示されます」。右の箱があるときだけ意味がある文なので、
+   せまい画面では出さない。 */
+.panel-hint {
+    display: none;
+}
+
+/* ===== 広い画面 (デスクトップ) ===== */
+/*
+ * 1024px から。これより下では何も変わらない (スマホ・タブレットは今まで
+ * どおりの1列)。
+ *
+ * ゲーム画面だけが2列になり、ほかの画面 (ホーム・結果・対戦のロビーなど) は
+ * 1列のまま、広がりすぎないように真ん中に 720px でそろえるだけ。
+ */
+@media (min-width: 1024px) {
+
+    /* --- ゲーム画面 = 左右2列 --- */
+
+    /* display を指定するので、hidden 属性の分も必ず書く。
+       これを忘れると showScreen で隠した画面が出たままになる。 */
+    #game[hidden],
+    #kanji-game[hidden] {
+        display: none;
+    }
+
+    /* 左 55 : 右 40 (のこりは間のすきま)。
+       body が縦の flex なので flex: 1 で下まで伸ばし、行がそのぶん高くなる。
+       行の高さが「画面いっぱい」で固定されるので、align-items: center で
+       まん中に置いた左の列は、右に答えが出ても**動かない**。
+       minmax(0, …) は、長い文字で列が押し広げられないようにするため。 */
+    #game,
+    #kanji-game {
+        display: grid;
+        grid-template-columns: minmax(0, 55fr) minmax(0, 40fr);
+        gap: 48px;
+        align-items: center;
+        box-sizing: border-box;
+        width: min(1180px, 100%);
+        margin: 0 auto;
+        flex: 1;
+    }
+
+    /* display: contents をやめて、ふつうの箱に戻す = ここで2列になる。 */
+    .game-left {
+        display: block;
+    }
+
+    .game-right {
+        display: block;
+        min-width: 0;
+    }
+
+    /* 答えの箱。中身がはみ出したときは、ページではなくこの箱だけが
+       縦にスクロールする (ゲームの画面は動かないほうがよい)。
+       160px = 上のヘッダーのぶん 80px + 下のすきま。 */
+    .answer-panel {
+        display: block;
+        box-sizing: border-box;
+        padding: 22px 24px;
+        border: 1.5px solid var(--border);
+        border-radius: 18px;
+        background-color: var(--dialog-bg);
+        max-height: calc(100vh - 160px);
+        overflow-y: auto;
+    }
+
+    /* 箱の一番上なので、上のすきまは要らない。 */
+    .answer-panel #result,
+    .answer-panel #kanji-result {
+        margin-top: 0;
+    }
+
+    /* 箱の幅をそのまま使う (スマホ用の 420px は要らない)。 */
+    .answer-panel .ai-box {
+        max-width: none;
+    }
+
+    /* まだ答えが出ていないときの、静かな案内。 */
+    .panel-hint {
+        display: block;
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+        opacity: 0.7;
+    }
+
+    /* 答えが出たら引っこめる。.revealed は script.js の setRevealed が
+       付け外ししている (答えを見せている間だけ付く)。
+       「ちがいます」が出ているときも、案内は要らないので引っこめる。 */
+    #game.revealed .panel-hint,
+    #kanji-game.revealed .panel-hint,
+    .answer-panel:has(#result:not(:empty)) .panel-hint,
+    .answer-panel:has(#kanji-result:not(:empty)) .panel-hint {
+        display: none;
+    }
+
+    /* --- 左の列は大きく --- */
+
+    #word {
+        font-size: 88px;
+        margin: 24px auto;
+    }
+
+    #kanji {
+        font-size: 150px;
+    }
+
+    /* 入力欄とボタンの行は、必ず同じ幅にしておく
+       (CLAUDE.md の「Do not change: the two-slot button row」)。 */
+    #answer,
+    .reading-row input {
+        font-size: 26px;
+        width: min(360px, 100%);
+    }
+
+    .nav-row {
+        width: min(360px, 100%);
+    }
+
+    .pill-btn {
+        font-size: 16px;
+    }
+
+    /* --- 対戦: 進みぐあいを右の箱の中に出す --- */
+    /*
+     * #versus-hud を箱の中に入れるのは script.js の placeHud (要素を
+     * 動かすだけ)。箱の中なので、HUD 自身のわくと背景は取って、
+     * 下の区切り線だけにする。
+     * .answer-panel #versus-hud は (1,1,0) なので #versus-hud (1,0,0) に勝つ。
+     */
+    .answer-panel #versus-hud {
+        width: 100%;
+        margin: 0 0 16px;
+        padding: 0 0 14px;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        background-color: transparent;
+    }
+
+    /* HUD が入っているときは、案内の文は要らない。 */
+    .answer-panel.has-hud .panel-hint {
+        display: none;
+    }
+
+    /* レース / タイムアタックは、答えが出たらバーを引っこめて答えに場所を
+       ゆずる。時計だけは残す (のこり時間は答えを見ている間もいちばん大事)。
+       早押しは「今だれが何点か」が画面の全部なので、そのまま出しておく
+       (.hud-quiz も placeHud が付ける)。 */
+    #game.revealed .answer-panel:not(.hud-quiz) #versus-bars,
+    #game.revealed .answer-panel:not(.hud-quiz) #versus-note,
+    #kanji-game.revealed .answer-panel:not(.hud-quiz) #versus-bars,
+    #kanji-game.revealed .answer-panel:not(.hud-quiz) #versus-note {
+        display: none;
+    }
+
+    /* --- ほかの画面は1列のまま、少し大きく --- */
+
+    #home,
+    #summary,
+    #versus,
+    #host-setup,
+    #join,
+    #lobby,
+    #versus-result {
+        width: min(720px, 100%);
+        margin: 0 auto;
+    }
+
+    .options button {
+        font-size: 21px;
+        padding: 13px 22px;
+    }
+
+    #start-btn,
+    #home-btn {
+        font-size: 24px;
+    }
+
+    /* このサイトについて / 設定 の中身も、少しだけ広くする。 */
+    .panel-box {
+        width: min(600px, 100%);
+    }
+}

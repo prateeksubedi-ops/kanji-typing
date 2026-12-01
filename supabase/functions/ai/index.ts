@@ -11,8 +11,8 @@
 //
 // 流れ:
 //   1. item_key / lang / kind を確かめる。知らないものは断る。
-//   2. 例文のときは、その単語にもう入っている例文を読む (場面と形をずらすため、
-//      そして5つまでを守るため)。
+//   2. 例文のときは、その単語にもう入っている例文を読む (まだ使っていない
+//      場面と形を出すため、そして5つまでを守るため)。
 //   3. Claude (claude-haiku-5-5) に聞く。
 //   4. 意味は ai_content に upsert、例文は ai_examples に insert して返す。
 //
@@ -57,7 +57,14 @@ const KINDS = ["translation", "example"];
 // ===== 例文のばらつき =====
 //
 // 同じ単語で何度も作ると、放っておけば同じような文ばかりになる。
-// 場面と文の形を、その単語でまだ使っていないものから選んで注文する。
+// そこで、その単語でまだ使っていない場面と文の形から選んで注文する。
+//
+// **場面はこちらで決めない。** まだ使っていない場面を全部わたして、
+// 「この語がいちばん自然に収まるものを選べ」と言い、選んだ場面を文と一緒に
+// 返してもらう。無作為に決めると、語によっては合わない場面 (承る に
+// 「買い物」など) が当たって、文のほうが不自然になる。場面は文のために
+// あるので、合わない場面は使わせない。文の形のほうは、今ある文から読み取って
+// こちらで選ぶ (形は数も少なく、どの語にもだいたい当てはまる)。
 
 const CONTEXTS = [
   "日常生活",
@@ -98,11 +105,20 @@ const FORMS: { label: string; used: (s: string) => boolean }[] = [
   },
 ];
 
+/** どれか1つを無作為に。 */
+function pickRandom<T>(all: T[]): T {
+  return all[Math.floor(Math.random() * all.length)];
+}
+
+/** まだ使っていないものだけ。全部使っていたら、ぜんぶ返す。 */
+function unusedOnes<T>(all: T[], used: (v: T) => boolean): T[] {
+  const free = all.filter((v) => !used(v));
+  return free.length > 0 ? free : all;
+}
+
 /** まだ使っていないものから1つ。全部使っていたら、どれでも1つ。 */
 function pickUnused<T>(all: T[], used: (v: T) => boolean): T {
-  const free = all.filter((v) => !used(v));
-  const from = free.length > 0 ? free : all;
-  return from[Math.floor(Math.random() * from.length)];
+  return pickRandom(unusedOnes(all, used));
 }
 
 // ===== 出題データの見出し (keys.ts) =====
@@ -170,13 +186,19 @@ ${NEPALI_NOTE}`;
 
 const EXAMPLE_SYSTEM = `You write example sentences for a Japanese flashcard app.
 
-You are given one Japanese word or kanji, a situation, and a grammatical form.
-Write ONE short, natural Japanese sentence that uses the word, then translate
-that same sentence into BOTH English and Nepali.
+You are given one Japanese word or kanji, a list of situations, and a
+grammatical form. Choose the ONE situation from the list that this word fits
+most naturally, write ONE short, natural Japanese sentence that uses the word
+in that situation, then translate that same sentence into BOTH English and
+Nepali.
 
+- Pick the situation that suits the word best. A natural sentence matters more
+  than any particular situation: never force the word into a situation it does
+  not belong in. Reply with the situation you chose, copied exactly as it is
+  written in the list, in the "context" field.
 - Keep the Japanese simple: beginner grammar, around 8 to 20 characters.
-- The sentence must fit the situation you are given, and must use the
-  grammatical form you are given.
+- The sentence must fit the situation you chose, and must use the grammatical
+  form you are given.
 - The given word must actually appear in the sentence. For a single kanji, use
   it inside an ordinary word that contains it.
 - Write the Japanese normally, with kanji and kana as a Japanese person would.
@@ -226,16 +248,19 @@ const TRANSLATION_SCHEMA = {
   },
 };
 
+// context が ja より前にあるのはわざと: 先に場面を決めてから文を書く
+// 順になるので、選んだ場面と文が食いちがいにくい。
 const EXAMPLE_SCHEMA = {
   type: "json_schema" as const,
   schema: {
     type: "object",
     properties: {
+      context: { type: "string" },
       ja: { type: "string" },
       en: { type: "string" },
       ne: { type: "string" },
     },
-    required: ["ja", "en", "ne"],
+    required: ["context", "ja", "en", "ne"],
     additionalProperties: false,
   },
 };
@@ -467,9 +492,11 @@ async function makeExample(
 ): Promise<Example> {
   const what = isWord ? "Japanese word" : "Japanese kanji";
 
-  // 場面は「この単語でまだ使っていないもの」から。
+  // 場面は「この単語でまだ使っていないもの」を全部わたして、いちばん自然に
+  // 収まるものを選んでもらう。CONTEXTS は11個で例文は5つまでなので、
+  // ここが空になることはない (念のため unusedOnes が全部に戻してくれる)。
   const usedContexts = new Set(existing.map((e) => e.context));
-  const context = pickUnused(CONTEXTS, (c) => usedContexts.has(c));
+  const offer = unusedOnes(CONTEXTS, (c) => usedContexts.has(c));
 
   // 文の形は、今ある文から読み取って、使っていないものから。
   const plain = existing.map((e) => plainText(e.ja));
@@ -483,7 +510,7 @@ async function makeExample(
     : "";
 
   const user = `${what}: ${form}\n` +
-    `Situation: ${context}\n` +
+    `Situations to choose from: ${offer.join(" / ")}\n` +
     `Grammatical form: ${shape.label}` +
     avoid;
 
@@ -491,9 +518,11 @@ async function makeExample(
   let ja = "";
   let en = "";
   let ne = "";
+  let chosen = "";
 
   for (let tries = 0; tries < 2; tries++) {
     const parsed = await askOnce(EXAMPLE_SYSTEM, user, EXAMPLE_SCHEMA);
+    chosen = String(parsed.context || "").trim();
     ja = String(parsed.ja || "").trim();
     en = String(parsed.en || "").trim();
     ne = String(parsed.ne || "").trim();
@@ -522,6 +551,10 @@ async function makeExample(
       throw new Error("furigana markup is broken");
     }
   }
+
+  // 選んでもらった場面。わたした中に無い名前が返ってきたときだけ、
+  // こちらで1つ選ぶ (場面は画面の「場面: 仕事」のふだになるので必ず要る)。
+  const context = offer.includes(chosen) ? chosen : pickRandom(offer);
 
   return { context, ja, en, ne };
 }

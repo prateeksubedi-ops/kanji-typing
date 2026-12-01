@@ -11,7 +11,63 @@ function showScreen(element) {
     allScreens.forEach(function (s) {
         s.hidden = s !== element;
     });
+    placeHud();   // 対戦の進みぐあいの置き場所は、どの画面かで変わる
 }
+
+// ===== 広い画面の右がわの箱 =====
+// 広い画面 (1024px 以上) では、ゲーム画面が左右2列になり、答えは右の箱
+// (.answer-panel) に出る。せまい画面ではその箱が「無い」のと同じ
+// (style.css の display: contents) なので、下の関数はどちらの幅でも
+// そのまま呼んでよい。
+
+const WIDE_SCREEN = 1024;   // style.css の @media と同じ数
+
+// 答えがもう出ているか。CSS がこの class を見て、
+// 「答えるとここに表示されます」の案内と、答えを入れかえる。
+function setRevealed(section, on) {
+    section.classList.toggle("revealed", on);
+}
+
+// 今ゲーム画面が出ているなら、その右の箱。出ていなければ null。
+function currentPanel() {
+    if (!game.hidden) {
+        return game.querySelector(".answer-panel");
+    }
+    if (!kanjiGame.hidden) {
+        return kanjiGame.querySelector(".answer-panel");
+    }
+    return null;
+}
+
+// 対戦の進みぐあい (#versus-hud) の置き場所を決める。
+// #versus-hud は <section> の外にあるので、ふだんは今出ている画面の下に
+// 出る (ロビーで観戦しているときはこれでよい)。広い画面でゲーム中のときだけ
+// 右の箱の中に移す。**要素を動かすだけ**なので、バーも時計も versus.js が
+// 書いた中身のまま動く。何度呼んでもよい (もう同じ場所なら何もしない)。
+function placeHud() {
+    const hud = document.getElementById("versus-hud");
+    const panel = versusActive && window.innerWidth >= WIDE_SCREEN
+        ? currentPanel()
+        : null;
+
+    document.querySelectorAll(".answer-panel").forEach(function (p) {
+        p.classList.toggle("has-hud", p === panel);
+        // 早押しは、答えを見せている間も点数を出しっぱなしにする
+        p.classList.toggle("hud-quiz", p === panel && versusQuiz);
+    });
+
+    if (panel) {
+        if (hud.parentElement !== panel) {
+            panel.insertBefore(hud, panel.firstChild);
+        }
+    } else if (hud.parentElement !== document.body) {
+        // もとの場所 (カウントダウンの前) に戻す
+        document.body.insertBefore(hud, document.getElementById("countdown"));
+    }
+}
+
+// 幅が変わったとき (窓の大きさを変えた・画面を回した) も置き直す。
+window.addEventListener("resize", placeHud);
 
 // ===== 単語モードの要素 =====
 const word = document.getElementById("word");
@@ -325,6 +381,7 @@ function showWord() {
 
     // 振り返りの見た目を解除する
     wordReviewTag.hidden = true;
+    setRevealed(game, false);   // 右の箱は「答えるとここに表示されます」に戻る
 
     setProgress(index + 1, gameWords.length);
     drawNavRow();
@@ -339,6 +396,8 @@ function fillWordReveal(item, ok) {
     drawLangToggle(wordLangToggle, true);
     showTranslation(wordMeanings, item);
     aiReveal(item, "word");
+
+    setRevealed(game, true);   // 広い画面では、右の箱が答えに切りかわる
 }
 
 // 単語モードで答えを見せる。正解のときもスキップのときも同じ見た目。
@@ -430,6 +489,7 @@ function showKanji() {
 
     // 振り返りの見た目を解除する
     reviewTag.hidden = true;
+    setRevealed(kanjiGame, false);   // 右の箱は案内の文に戻る
 
     drawNavRow();
 }
@@ -541,6 +601,8 @@ function fillKanjiReveal(item, onOk, kunOk) {
     drawLangToggle(kanjiLangToggle, true);
     showTranslation(revealMeanings, item);
     aiReveal(item, "kanji");
+
+    setRevealed(kanjiGame, true);   // 広い画面では、右の箱が答えに切りかわる
 }
 
 // 答えを見せる状態にする。正解のときも スキップのときも同じ見た目にする。

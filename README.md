@@ -5,6 +5,8 @@ vocabulary word or a single kanji, and you type the reading in kana.
 
 No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
 
+Live at **https://kanji-typing-xi.vercel.app**
+
 ## Features
 
 - **単語 mode** — a word is shown, you type its reading. Words with several
@@ -32,9 +34,10 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
   (English too). Below it, 「例文を作る」 asks for a short Japanese sentence
   using the word, and 「例文を再生成」 **adds another one** rather than replacing
   it: a word collects up to five sentences, shown one at a time with ‹ 2 / 3 ›
-  arrows and a 「場面: 仕事」 label. Each new sentence is asked for in a
-  situation and a grammatical form the word has not used yet, and the sentences
-  it already has are sent along so they are not repeated. Japanese sentences
+  arrows and a 「場面: 仕事」 label. For each new sentence Claude is given the
+  situations this word has not used yet and picks the one that suits it most
+  naturally, is asked for a grammatical form it has not used yet, and is sent
+  the sentences it already has so they are not repeated. Japanese sentences
   carry furigana, which can be hidden. Both translations (English and Nepali)
   are written in the same request, so switching language never costs a
   generation. Anything Claude has produced is labelled 「AIによる」 and is
@@ -45,6 +48,12 @@ No frameworks, no build step, no server — plain HTML, CSS and JavaScript.
   simply do not appear, and nothing else changes. Not shown during 対戦.
 - **Light and dark themes** — switched automatically from the OS setting via
   `prefers-color-scheme`. Works down to phone width.
+- **Two columns on a wide screen** — from 1024px the game screen splits: the
+  word or kanji, the input boxes and the buttons stay on the left, and
+  everything that appears when the answer is revealed (readings, meaning,
+  example sentence) goes into a panel on the right, so nothing on the left
+  moves when you answer. During 対戦 that panel holds the live scoreboard.
+  Below 1024px the layout is exactly the single column it has always been.
 - Typing with a Japanese IME is handled properly: Enter and Esc are ignored
   while the IME is still composing, and katakana input is accepted wherever
   hiragana is (and vice versa).
