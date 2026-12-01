@@ -136,9 +136,15 @@ async function askClaude(
   lang: string,
   kind: string,
 ): Promise<string> {
-  const anthropic = new Anthropic({
-    apiKey: Deno.env.get("ANTHROPIC_API_KEY") ?? "",
-  });
+  // シークレットが入っていないと SDK は「環境変数が無い」とだけ言って止まる。
+  // それだと「作れませんでした」と区別が付かないので、先に自分で見ておく。
+  //   npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-... --project-ref <ref>
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!apiKey) {
+    throw new Error("ANTHROPIC_API_KEY is not set on this project");
+  }
+
+  const anthropic = new Anthropic({ apiKey });
 
   const what = isWord ? "Japanese word" : "Japanese kanji";
   const target = LANGS[lang];
@@ -225,8 +231,11 @@ Deno.serve(async (req) => {
   try {
     content = await askClaude(key.form, key.isWord, lang, kind);
   } catch (e) {
-    console.error("claude failed", e);
-    return reply({ error: "could not generate" }, 502);
+    // 中身まで返すのは、ここが外から見えるただ1つの手がかりだから。
+    // API キーそのものは SDK が伏せるので、ここには出てこない。
+    const why = e instanceof Error ? e.message : String(e);
+    console.error("claude failed:", why);
+    return reply({ error: "could not generate", detail: why }, 502);
   }
 
   // service_role キーで書きこむ。RLS を通り抜けるので、ここだけが書けるところ。
