@@ -311,9 +311,9 @@ function showWord() {
     drawLangToggle(wordLangToggle, false);   // 答えを見せていないので出さない
     aiClear("word");                         // AI の意味・例文も片づける
 
-    // 次の問題なので、入力のロックを外してボタンの文字も戻す
+    // 次の問題なので、入力のロックを外す。
+    // 真ん中のボタンは いつでも「わからない」なので、文字は何もしない。
     answer.readOnly = false;
-    wordSkipBtn.textContent = "わからない";
 
     // 振り返りの見た目を解除する
     wordReviewTag.hidden = true;
@@ -339,8 +339,8 @@ function showWordAnswer(item, ok) {
     fillWordReveal(item, ok);
 
     answer.readOnly = true;
-    wordSkipBtn.textContent = "次へ";
     waitingForNext = true;
+    showNavAfterAnswer();
 }
 
 function checkWord() {
@@ -417,9 +417,9 @@ function showKanji() {
 
     setProgress(index + 1, gameKanji.length);
 
-    // 次の問題なので、入力のロックを外してボタンの文字も戻す
+    // 次の問題なので、入力のロックを外す。
+    // 真ん中のボタンは いつでも「わからない」なので、文字は何もしない。
     setInputsLocked(false);
-    skipBtn.textContent = "わからない";
 
     // 振り返りの見た目を解除する
     reviewTag.hidden = true;
@@ -542,8 +542,8 @@ function showAnswer(item, onOk, kunOk) {
     fillKanjiReveal(item, onOk, kunOk);
 
     setInputsLocked(true);
-    skipBtn.textContent = "次へ";
     waitingForNext = true;
+    showNavAfterAnswer();
 }
 
 // 「わからない」を押したとき。
@@ -629,14 +629,29 @@ function restoreDraft() {
 }
 
 // 前へ / 次へ の押せる・押せないを決める。
-// 前へ: 1問目では押せない。次へ: 今の問題では押せない (先が無いので)。
+//
+// 前へ: 1問目では押せない。
+// 次へ: 答える前は押せない。答えを見せた後 (正解・スキップ) と振り返り中は
+//       押せて、そのとき「ぬりつぶし」(.filled) にする。
+//       進む道はこの右のボタン1つだけ ― 真ん中は「わからない」専用。
+//       くわしくは CLAUDE.md の「変えないこと」を読むこと。
 function updateNavButtons() {
     const nav = navParts();
     const prevTarget = inReview() ? reviewIndex - 1 : index - 1;
+    const canNext = inReview() || waitingForNext;
 
     // 対戦では 前へ (振り返り) は使えない。
     nav.prev.disabled = versusActive || prevTarget < 0 || !answered[prevTarget];
-    nav.next.disabled = !inReview();
+    nav.next.disabled = !canNext;
+    nav.next.classList.toggle("filled", canNext);
+}
+
+// 答えを見せた直後の 前へ / わからない / 次へ。
+// 真ん中 (わからない) はマスごと隠して、右の 次へ を押せるようにする。
+// 正解でもスキップでも同じなので、この1か所にまとめてある。
+function showNavAfterAnswer() {
+    navParts().skipCell.hidden = true;
+    updateNavButtons();
 }
 
 // 振り返り中は Enter を「次へ」にしたいので、ボタンからフォーカスを外す。
@@ -754,7 +769,7 @@ function exitReview() {
 
 // ===== ボタン =====
 
-// 真ん中のボタンは、答えを見せる前は「わからない」、見せた後は「次へ」。
+// 真ん中のボタンは いつでも「わからない」。
 function doSkip() {
     if (isKanjiMode()) {
         skipKanji();
@@ -793,10 +808,22 @@ function onSkipButtonClick() {
     if (versusDone || versusQuiz) {
         return;   // 対戦で自分の番が終わっている / 早押しにスキップは無い
     }
-    if (waitingForNext) {
+    if (waitingForNext || inReview()) {
+        return;   // 答えを見せている間は隠れているので、ここには来ない
+    }
+    doSkip();
+}
+
+// 右の 次へ。振り返り中は振り返りを1つ先へ、答えを見せた後は次の問題へ。
+// Enter と同じ分かれ方 (下の keydown を見ること)。
+function onNextButtonClick() {
+    if (versusDone) {
+        return;   // 対戦で自分の番が終わっている (早押しは審判が進める)
+    }
+    if (inReview()) {
+        goNextReview();
+    } else if (waitingForNext) {
         goNextQuestion();
-    } else {
-        doSkip();
     }
 }
 
@@ -806,8 +833,8 @@ skipBtn.addEventListener("click", onSkipButtonClick);
 wordPrevBtn.addEventListener("click", goPrev);
 prevBtn.addEventListener("click", goPrev);
 
-wordNextBtn.addEventListener("click", goNextReview);
-nextBtn.addEventListener("click", goNextReview);
+wordNextBtn.addEventListener("click", onNextButtonClick);
+nextBtn.addEventListener("click", onNextButtonClick);
 
 // ===== ゲームをやめる (✕ / Esc) =====
 
@@ -1458,6 +1485,7 @@ function lockVersusGame() {
     } else {
         answer.readOnly = true;
     }
+    updateNavButtons();   // waitingForNext を消したので 次へ も押せなくする
     blurActiveButton();
 }
 

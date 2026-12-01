@@ -7,3 +7,15 @@ const supabaseConfig = {
     url: "https://wcobnpuddgbsvrgklbyy.supabase.co",
     anonKey: "sb_publishable_yeXqtSr-UbNkXGpVarqmbQ_fYGBF3XT"
 };
+
+// AI の意味と例文 (ai.js) を出すかどうか。
+//
+// false の間は「AIで再生成」/「例文を作る」の箱ごと出さず、ai_content の表も
+// 読みに行きません。意味は今までどおり words.js / data.js / tr-ne.js のものを
+// 出すので、ゲームの動きは何も変わりません。
+//
+// true にするのは、Supabase 側の表 (ai_content) と Edge Function 「ai」を
+// デプロイしたあとだけ。まだなら、押しても「取得できませんでした」しか
+// 出ないので false にしてあります。CLAUDE.md の「AI の意味と例文」→
+// デプロイ を見ること。
+const AI_ENABLED = false;

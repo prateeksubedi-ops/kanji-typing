@@ -91,11 +91,23 @@ function aiClient() {
     return getClient();
 }
 
+// config.js の AI_ENABLED。false の間は AI の機能を丸ごと出さない。
+// config.js が古くて AI_ENABLED が無い場合も「出さない」にしておく
+// (勝手に Claude を呼んで請求が立つより、何も出ない方が安全)。
+// typeof で調べるのは tr-ne.js と同じ理由: 一番上の const は window に
+// 付かないので、window.AI_ENABLED では見つからない。
+function aiEnabled() {
+    return typeof AI_ENABLED !== "undefined" && AI_ENABLED === true;
+}
+
 // AI の機能を出していいか。
 // 対戦中は出さない: 早押しは答えを2秒しか見せないので、作りかけの
 // ものが出たり消えたりするだけになる。時間もお金もかかることなので、
 // 一人で練習しているときだけにする。
 function aiUsable() {
+    if (!aiEnabled()) {
+        return false;
+    }
     if (typeof versusActive !== "undefined" && versusActive) {
         return false;
     }
@@ -197,6 +209,10 @@ function aiSetNote(mode, text) {
 // 失敗しても何も言わない: 「まだ作っていない」と同じあつかいでよく、
 // もとの意味は出ているので、画面に出すことは何も無い。
 function aiLookup(item) {
+    if (!aiUsable()) {
+        return;   // AI_ENABLED が false。表も読みに行かない
+    }
+
     const lang = activeLang;
     const asked = lang + "|" + aiItemKey(item);
 

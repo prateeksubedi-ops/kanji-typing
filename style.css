@@ -213,9 +213,15 @@ header button {
 /* ===== 前へ / わからない / 次へ の行 ===== */
 
 /* display を指定した要素は hidden 属性が効かなくなるので、必ず一緒に書く。
-   振り返り中は わからない のマス全体 (ボタンと案内) を隠す。 */
+   答えを見せた後と振り返り中は、わからない のマス全体 (ボタンと案内) を隠す。
+
+   display: none ではなく visibility: hidden なのは、マスを消すと
+   グリッドの3列目が空いて 次へ が真ん中にずれてしまうため。
+   答えを見せるたびに動くとうるさいので、場所だけ取らせて見えなくする。
+   visibility: hidden はクリックもタブ送りも届かないので、
+   「隠した」ことに変わりはない。 */
 .nav-cell[hidden] {
-    display: none;
+    visibility: hidden;
 }
 
 /* 3等分のグリッド。flex + wrap ではなく grid にしたのは
@@ -256,10 +262,18 @@ header button {
     white-space: nowrap;
 }
 
-/* 押せないとき (1問目の 前へ、今の問題の 次へ) */
+/* 押せないとき (1問目の 前へ、まだ答えていないときの 次へ) */
 .pill-btn:disabled {
     opacity: 0.35;
     cursor: default;
+}
+
+/* 答えを見せた後と振り返り中の 次へ は「ぬりつぶし」。
+   そのとき進む道はこのボタン1つだけなので、ひと目で分かるようにする。
+   付け外しは script.js の updateNavButtons がやっている。 */
+.pill-btn.filled {
+    background-color: var(--accent);
+    color: var(--accent-text);
 }
 
 /* 漢字モードの行は「ラベル(80px) + すきま(16px) + 入力欄」。

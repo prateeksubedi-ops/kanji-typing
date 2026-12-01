@@ -54,6 +54,53 @@ The user sees a JLPT word or kanji and types its reading in kana.
   `#about-panel` — see 「このサイトについて」 below. They are a license
   obligation, so they have to stay reachable from every screen (the ☰ menu is).
 
+## Do not change: the 前へ / わからない / 次へ row
+
+This has regressed more than once. The rule is three lines long and there is
+one place in the code for each; **read this before touching the nav row, the
+reveal, or `waitingForNext`.**
+
+1. **Before the answer is revealed** — 前へ | わからない | 次へ(disabled).
+2. **After a correct answer or a わからない** — the MIDDLE button is hidden
+   (the whole `.nav-cell`, button and hint), and the RIGHT 次へ becomes
+   enabled and filled (`.filled` = solid accent). **Enter does exactly the
+   same thing as pressing it.**
+3. **On a review page (前へ)** — middle hidden, right 次へ enabled and filled.
+
+So **the only way forward is the right-hand button**, and the middle button
+means わからない and nothing else, ever.
+
+- It applies in 単語 and 漢字, solo and in all three 対戦 types. Nothing is
+  mode-specific: it falls out of the shared code below, so do not add a
+  special case.
+- **Never relabel the middle button.** That was the regression, every time:
+  the original single-button flow (commit 2048074, before the three-button
+  row existed) set `skipBtn.textContent = "次へ"` on a reveal, and when the
+  row was added in cd96916 the old line was left behind. The result was two
+  buttons reading 次へ, one of them greyed out — and an earlier version of
+  this file blessed it as 「It follows the spec」, which is how it survived.
+  There is no `textContent` assignment on `#skip-btn` / `#word-skip-btn`
+  anywhere now. Keep it that way.
+- The three places that implement it:
+  - `showNavAfterAnswer()` — hides the middle cell and refreshes the row.
+    Called by `showWordAnswer` / `showAnswer`, which are the only two
+    functions that reveal an answer, so correct and skip cannot drift apart.
+  - `updateNavButtons()` — `canNext = inReview() || waitingForNext` drives
+    both `next.disabled` and the `.filled` class, so「押せる」と「ぬりつぶし」
+    can never disagree.
+  - `onNextButtonClick()` — 振り返り中 → `goNextReview()`, 答えの後 →
+    `goNextQuestion()`. The Enter branch in the keydown listener splits the
+    same two ways; if you change one, change the other.
+- `.nav-cell[hidden]` is **`visibility: hidden`, not `display: none`**: the
+  row is a 3-column grid, so removing the cell lets 次へ slide into the
+  middle column. It would jump on every single question.
+- 対戦 falls out for free and needs no code: レース / タイムアタック answer
+  through `showWordAnswer` / `showAnswer` like solo, and 早押し keeps the
+  middle hidden and 次へ disabled the whole time because `lockVersusGame()`
+  clears `waitingForNext` (only the 審判 advances a round). `lockVersusGame()`
+  therefore calls `updateNavButtons()` — without it the right 次へ stays lit
+  after 時間切れ.
+
 ## Done
 - Home screen UI with selectable buttons (.selected class), custom count input
   (clears button selection; clicking a button clears the input).
@@ -115,8 +162,10 @@ The user sees a JLPT word or kanji and types its reading in kana.
 - #skip-btn sits in the middle of the 前へ / わからない / 次へ row; Ctrl+J (Cmd+J)
   does the same thing. Esc used to do this and no longer does — it was removed
   because Esc is how you cancel an IME conversion.
-- Skipping shows all readings in #all-readings, locks both inputs and relabels the
-  button 次へ. `showAnswer(item, onOk, kunOk)` does this for a correct answer too, so
+- Skipping shows all readings in #all-readings, locks both inputs and hands the row
+  over to the right-hand 次へ (`showNavAfterAnswer()` hides the middle cell — see
+  「Do not change」 above; the middle button is never relabelled).
+  `showAnswer(item, onOk, kunOk)` does this for a correct answer too, so
   both states look the same and `waitingForNext` is set in one place.
 - If a box already held a correct reading when わからない was pressed, that reading
   gets a ✓ in the reveal (skipKanji re-runs isReadingCorrect before revealing).
@@ -190,10 +239,9 @@ The user sees a JLPT word or kanji and types its reading in kana.
   locks them, shows 「✓ 正解」 or 「✕ スキップ」, the readings and the meanings, hides
   the わからない cell, shows the 振り返り中 tag and sets the counter to that
   question's number. It never touches `correctCount` or `skippedItems`.
-- 前へ is disabled on question 1; 次へ is disabled unless you are in review.
-  NOTE: that means on the current question, after a reveal, the MIDDLE button reads
-  次へ while the right-hand 次へ is greyed out. Two buttons, same label. It follows
-  the spec but is worth revisiting.
+- 前へ is disabled on question 1. 次へ is enabled in review AND after a reveal, and
+  is the only way forward in both — see 「Do not change」 at the top of this file
+  before changing anything about that row.
 - `draft` holds what you had typed before stepping back, and `exitReview()` writes
   it back. Order matters there: showWord/showKanji resets the screen FIRST, then
   the draft goes back in, then the reveal is rebuilt if `waitingForNext` was set.
@@ -770,6 +818,18 @@ Nothing is refused on the host's settings screen any more.
 - `ai.js` … サイト側。`versus.js` の後に読む (`getClient()` を使うので)。
 - **`supabase/` は配らない** (.vercelignore)。配るのは `ai.js` だけ。
 
+### AI_ENABLED (config.js) — いまは false
+- `config.js` の `const AI_ENABLED` が入り口の元栓。**false の間は
+  `aiUsable()` が必ず false を返す**ので、「AIで再生成」/「例文を作る」の箱
+  (`#word-ai` / `#kanji-ai`) がそもそも出ず、`ai_content` の表も読みに行かない
+  (`aiLookup` が入口で返る)。意味は今までどおり words.js / data.js / tr-ne.js の
+  ものが出るので、ゲームの動きは何も変わらない。
+- **いま false なのは、表と Edge Function をまだデプロイしていないから。**
+  下の「デプロイ」を済ませてから true にして、同じコミットで出すこと。
+- `aiEnabled()` は `typeof AI_ENABLED` で調べる (tr-ne.js と同じ理由: 一番上の
+  `const` は window に付かない)。**無いときは false 扱い** — 勝手に Claude を
+  呼んで請求が立つより、何も出ない方が安全なので。
+
 ### 表とRLS — 「読めるが書けない」
 - 列は `item_key / lang / kind / content / created_at`、`(item_key, lang, kind)`
   が一意。`kind` は `translation` か `example`。
@@ -887,6 +947,9 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
   project. Accounts and saved progress are still unbuilt.
 
 ## Planned
+- **Turn `AI_ENABLED` on.** It is `false` in config.js, so the AI box is not on
+  the live site. Deploy the table and the Edge Function first (「AI の意味と例文」
+  → デプロイ), then flip it.
 - AI の意味と例文 is **built**. What is left is polish: there is no rate
   limiting (anyone who can open the site can spend Claude tokens, one short
   Haiku call at a time), nothing ever expires from `ai_content`, and the Edge
