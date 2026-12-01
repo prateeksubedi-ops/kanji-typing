@@ -54,52 +54,67 @@ The user sees a JLPT word or kanji and types its reading in kana.
   `#about-panel` — see 「このサイトについて」 below. They are a license
   obligation, so they have to stay reachable from every screen (the ☰ menu is).
 
-## Do not change: the 前へ / わからない / 次へ row
+## Do not change: the two-slot button row
 
-This has regressed more than once. The rule is three lines long and there is
-one place in the code for each; **read this before touching the nav row, the
-reveal, or `waitingForNext`.**
+The row under the input has **exactly two slots**. This has regressed more
+than once, so **read this before touching the nav row, the reveal, or
+`waitingForNext`.**
 
-1. **Before the answer is revealed** — 前へ | わからない | 次へ(disabled).
-2. **After a correct answer or a わからない** — the MIDDLE button is hidden
-   (the whole `.nav-cell`, button and hint), and the RIGHT 次へ becomes
-   enabled and filled (`.filled` = solid accent). **Enter does exactly the
-   same thing as pressing it.**
-3. **On a review page (前へ)** — middle hidden, right 次へ enabled and filled.
+| | left slot | right slot |
+|---|---|---|
+| before answering | 前へ · hint Ctrl+F | **わからない** · outline · hint Ctrl+J |
+| after a correct answer or a わからない | 前へ · hint Ctrl+F | **次へ** · filled · hint Enter |
+| on a review page (前へ) | 前へ · hint Ctrl+F | **次へ** · filled · hint Enter |
 
-So **the only way forward is the right-hand button**, and the middle button
-means わからない and nothing else, ever.
-
+- **The right slot is ONE button that changes role** — `#action-btn` /
+  `#word-action-btn`. There is no separate 次へ button and no third slot;
+  do not add one back. Label, `.filled` class and the hint underneath
+  always change together.
+- 前へ is disabled on question 1, and disabled for the whole of 対戦
+  (レース / タイムアタック included — there is no 振り返り in 対戦).
+- **早押し shows no buttons at all**: no skip, no 前へ, and the 審判 advances
+  the rounds. The same hiding covers 「対戦 で自分の番が終わった」 (finished
+  early or 時間切れ) — nothing is pressable there either.
+- Keyboard never changes: Ctrl+F = 前へ, Ctrl+J = わからない,
+  Enter = 次へ after a reveal. **Enter and the right button must stay in
+  step** — they split the same way, except Enter also means 「答え合わせ」
+  in the state where the button means わからない.
 - It applies in 単語 and 漢字, solo and in all three 対戦 types. Nothing is
   mode-specific: it falls out of the shared code below, so do not add a
   special case.
-- **Never relabel the middle button.** That was the regression, every time:
-  the original single-button flow (commit 2048074, before the three-button
-  row existed) set `skipBtn.textContent = "次へ"` on a reveal, and when the
-  row was added in cd96916 the old line was left behind. The result was two
-  buttons reading 次へ, one of them greyed out — and an earlier version of
-  this file blessed it as 「It follows the spec」, which is how it survived.
-  There is no `textContent` assignment on `#skip-btn` / `#word-skip-btn`
-  anywhere now. Keep it that way.
-- The three places that implement it:
-  - `showNavAfterAnswer()` — hides the middle cell and refreshes the row.
-    Called by `showWordAnswer` / `showAnswer`, which are the only two
-    functions that reveal an answer, so correct and skip cannot drift apart.
-  - `updateNavButtons()` — `canNext = inReview() || waitingForNext` drives
-    both `next.disabled` and the `.filled` class, so「押せる」と「ぬりつぶし」
-    can never disagree.
-  - `onNextButtonClick()` — 振り返り中 → `goNextReview()`, 答えの後 →
-    `goNextQuestion()`. The Enter branch in the keydown listener splits the
-    same two ways; if you change one, change the other.
-- `.nav-cell[hidden]` is **`visibility: hidden`, not `display: none`**: the
-  row is a 3-column grid, so removing the cell lets 次へ slide into the
-  middle column. It would jump on every single question.
-- 対戦 falls out for free and needs no code: レース / タイムアタック answer
-  through `showWordAnswer` / `showAnswer` like solo, and 早押し keeps the
-  middle hidden and 次へ disabled the whole time because `lockVersusGame()`
-  clears `waitingForNext` (only the 審判 advances a round). `lockVersusGame()`
-  therefore calls `updateNavButtons()` — without it the right 次へ stays lit
-  after 時間切れ.
+
+### Where it lives
+- `drawNavRow()` is the **only** thing that writes to the row. It reads the
+  current state and redraws, so it is safe to call from anywhere, any number
+  of times — every caller (`showWord`, `showKanji`, the two reveals,
+  `showReview`, `exitReview`, `showQuizRound`, `lockVersusGame`) just calls
+  it and does nothing to the buttons itself.
+- `actionIsNext()` is `inReview() || waitingForNext` — the whole role split,
+  in one line. Label, `.filled` and the hint all read it, so they cannot
+  disagree with each other.
+- `onActionButtonClick()` — 振り返り中 → `goNextReview()`, 答えの後 →
+  `goNextQuestion()`, otherwise → `doSkip()`. The Enter branch of the keydown
+  listener splits the same two ways first; if you change one, change the other.
+- `lockVersusGame()` sets `versusDone` and calls `drawNavRow()`, which is what
+  takes the row away when you finish a レース early.
+- `.nav-row` is `grid-template-columns: repeat(2, 1fr)` at `min(300px, 100%)`,
+  the same width as the input. **The 1fr columns are what stop the layout
+  shifting** when わからない (5 chars) becomes 次へ (2 chars): the cell width
+  comes from the grid, never from the text. Verified at 1920px and 390px —
+  both buttons stay 146px wide and in place through the role change.
+- `.nav-row[hidden] { display: none }` — `.nav-row` sets `display`, so it
+  needs its own `[hidden]` rule (see 「Notes」 at the bottom of this file).
+
+### Why it kept regressing
+The first version (commit 2048074) had a single middle button that was
+relabelled 次へ on a reveal. When a three-slot row arrived in cd96916 that
+line was left behind, so two buttons read 次へ with one greyed out — and an
+earlier version of this file blessed it as 「It follows the spec」, which is
+how it kept coming back. 0afc1b6 split the roles onto separate buttons; this
+layout goes the other way and merges them into one slot, which removes the
+duplicate for good. **The thing to preserve is that there is exactly one
+button that can move you forward, and its role is derived from state in
+`drawNavRow()` — never set by hand at a call site.**
 
 ## Done
 - Home screen UI with selectable buttons (.selected class), custom count input
@@ -128,7 +143,7 @@ means わからない and nothing else, ever.
 - Data comes from `data.js` (see 漢字 data below), not from sample arrays.
 - A row hidden with `hidden` needs a CSS rule too: `.reading-row` / `.options button`
   set `display`, which beats the browser's default `[hidden] { display: none }`.
-  `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-cell`,
+  `.reading-row`, `.options button`, `.skipped-meaning`, `.nav-row`,
   `.review-tag`, `.lang-toggle`, `.ai-box`, `.ai-actions button`, `.ai-note`,
   `#quit-dialog`, `#menu-panel`, `#about-panel`,
   `#settings-panel` and `#countdown` each have an
@@ -159,12 +174,11 @@ means わからない and nothing else, ever.
   音読み / 訓読み rows stack label-above-input. Verified at 390px: no sideways scroll.
 
 ## Done: スキップ (わからない)
-- #skip-btn sits in the middle of the 前へ / わからない / 次へ row; Ctrl+J (Cmd+J)
-  does the same thing. Esc used to do this and no longer does — it was removed
+- わからない is the right-hand button (`#action-btn` / `#word-action-btn`) while
+  no answer is showing; Ctrl+J (Cmd+J) does the same thing. Esc used to do this and no longer does — it was removed
   because Esc is how you cancel an IME conversion.
-- Skipping shows all readings in #all-readings, locks both inputs and hands the row
-  over to the right-hand 次へ (`showNavAfterAnswer()` hides the middle cell — see
-  「Do not change」 above; the middle button is never relabelled).
+- Skipping shows all readings in #all-readings, locks both inputs and turns the
+  right-hand button into 次へ (`drawNavRow()` — see 「Do not change」 above).
   `showAnswer(item, onOk, kunOk)` does this for a correct answer too, so
   both states look the same and `waitingForNext` is set in one place.
 - If a box already held a correct reading when わからない was pressed, that reading
@@ -226,9 +240,10 @@ means わからない and nothing else, ever.
   (and deselected) when 単語 mode is chosen — `wordLists` has no data for them.
 
 ## Done: 振り返り (前へ / 次へ)
-- Both modes have a three-button row: 前へ / わからない / 次へ, each in a `.nav-cell`
-  with a small shortcut hint underneath (Ctrl+F / Ctrl+J / Enter). All three are
-  outline accent pills (`.pill-btn`).
+- Both modes have a two-button row: 前へ and the one button that is either
+  わからない or 次へ, each in a `.nav-cell` with a small shortcut hint underneath.
+  Both are `.pill-btn`; the 次へ role adds `.filled`. See 「Do not change」 at the
+  top of this file.
 - `answered[i]` records each finished question the moment its answer is revealed:
   `{ item, outcome: "ok" | "skip", typed, ok, onOk, kunOk }`. Recording at reveal
   time (not when advancing) is what lets the CURRENT question be restored if you
@@ -236,12 +251,12 @@ means わからない and nothing else, ever.
 - `reviewIndex` is the question being looked at, or `null` when playing normally.
   `inReview()` is the test used everywhere.
 - A review page is READ-ONLY: it fills the inputs with the correct reading(s),
-  locks them, shows 「✓ 正解」 or 「✕ スキップ」, the readings and the meanings, hides
-  the わからない cell, shows the 振り返り中 tag and sets the counter to that
-  question's number. It never touches `correctCount` or `skippedItems`.
-- 前へ is disabled on question 1. 次へ is enabled in review AND after a reveal, and
-  is the only way forward in both — see 「Do not change」 at the top of this file
-  before changing anything about that row.
+  locks them, shows 「✓ 正解」 or 「✕ スキップ」, the readings and the meanings, turns
+  the right-hand button into 次へ, shows the 振り返り中 tag and sets the counter to
+  that question's number. It never touches `correctCount` or `skippedItems`.
+- 前へ is disabled on question 1. The right-hand button is 次へ in review AND after
+  a reveal, and is the only way forward in both — see 「Do not change」 at the top
+  of this file before changing anything about that row.
 - `draft` holds what you had typed before stepping back, and `exitReview()` writes
   it back. Order matters there: showWord/showKanji resets the screen FIRST, then
   the draft goes back in, then the reveal is rebuilt if `waitingForNext` was set.
@@ -268,10 +283,10 @@ means わからない and nothing else, ever.
   background covering the whole viewport when a screen is short. It used to also
   feed `footer { margin-top: auto }`; the footer is gone, but nothing else changed,
   so the rule stays as it is.
-- `.nav-row` is a 3-column grid (`repeat(3, 1fr)`), `width: min(300px, 100%)`,
-  `margin: 24px auto 0`. Grid, not flex+wrap, for three reasons: the buttons are
-  always the same width, hiding the わからない cell during 振り返り leaves 前へ / 次へ
-  where they were, and the row can never grow wider than the input.
+- `.nav-row` is a 2-column grid (`repeat(2, 1fr)`), `width: min(300px, 100%)`,
+  `margin: 24px auto 0`. Grid, not flex+wrap, for three reasons: the two buttons are
+  always the same width, the right one can change わからない ⇄ 次へ without moving
+  or resizing anything, and the row can never grow wider than the input.
   `.pill-btn` is `width: 100%`, 15px (14px on phones), `white-space: nowrap`.
 - 24px is the gap between the input(s) and the button row. In 漢字 mode it comes out
   of margin collapsing (`.reading-row` 16px bottom vs `.nav-row` 24px top → 24px).
@@ -995,7 +1010,7 @@ npx supabase functions deploy ai --project-ref wcobnpuddgbsvrgklbyy
     its own `[hidden] { display: none }` rule;
   - an id selector beats any class, so don't set a property on an id that a class is
     meant to override later. A descendant rule like `.options button` (0,1,1) also
-    beats a bare class (0,1,0), which is why the three pill buttons live in
+    beats a bare class (0,1,0), which is why the pill buttons live in
     `.nav-row` / `.nav-cell` rather than inside `.options`: there they can just be
     `.pill-btn` with nothing to fight.
 - An inline-block element followed by an input can share a line box. `#word` and

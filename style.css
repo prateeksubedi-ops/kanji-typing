@@ -210,28 +210,24 @@ header button {
     cursor: pointer;
 }
 
-/* ===== 前へ / わからない / 次へ の行 ===== */
+/* ===== ボタンの行 (前へ と、1つで2役のボタン) ===== */
 
 /* display を指定した要素は hidden 属性が効かなくなるので、必ず一緒に書く。
-   答えを見せた後と振り返り中は、わからない のマス全体 (ボタンと案内) を隠す。
-
-   display: none ではなく visibility: hidden なのは、マスを消すと
-   グリッドの3列目が空いて 次へ が真ん中にずれてしまうため。
-   答えを見せるたびに動くとうるさいので、場所だけ取らせて見えなくする。
-   visibility: hidden はクリックもタブ送りも届かないので、
-   「隠した」ことに変わりはない。 */
-.nav-cell[hidden] {
-    visibility: hidden;
+   行ごと消すのは 早押し (進めるのは審判) と、対戦で自分の番が終わったとき。
+   どちらも押せるものが1つも無いので、場所も取らせない。 */
+.nav-row[hidden] {
+    display: none;
 }
 
-/* 3等分のグリッド。flex + wrap ではなく grid にしたのは
-   (1) 3つのボタンが必ず同じ幅になる (1fr ずつ)
-   (2) わからない を隠しても 前へ / 次へ が動かない
+/* 2等分のグリッド。flex + wrap ではなく grid にしたのは
+   (1) 2つのボタンが必ず同じ幅になる (1fr ずつ)
+   (2) 右のボタンが わからない ⇄ 次へ と変わっても、幅も位置も動かない
+       (マス幅は 1fr で決まっていて、中の文字の長さで決まらない)
    (3) 入力欄より広がらない (width で止める)
    の3つのため。入力欄 (#answer) と同じ 300px に合わせている。 */
 .nav-row {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     align-items: start;
     gap: 8px;
     width: min(300px, 100%);
@@ -262,15 +258,16 @@ header button {
     white-space: nowrap;
 }
 
-/* 押せないとき (1問目の 前へ、まだ答えていないときの 次へ) */
+/* 押せないとき (1問目の 前へ) */
 .pill-btn:disabled {
     opacity: 0.35;
     cursor: default;
 }
 
-/* 答えを見せた後と振り返り中の 次へ は「ぬりつぶし」。
+/* 右のボタンが「次へ」の役のときは「ぬりつぶし」。
    そのとき進む道はこのボタン1つだけなので、ひと目で分かるようにする。
-   付け外しは script.js の updateNavButtons がやっている。 */
+   「わからない」の役のときは、ふちだけの .pill-btn のまま。
+   付け外しは script.js の drawNavRow がやっている。 */
 .pill-btn.filled {
     background-color: var(--accent);
     color: var(--accent-text);

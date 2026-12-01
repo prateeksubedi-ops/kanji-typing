@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>漢字タイピング</title>
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
     <header>
@@ -59,19 +59,17 @@
         <p id="word">漢字</p>
         <input id="answer" type="text" placeholder="よみにゅうりょく">
 
-        <!-- 前へ / わからない / 次へ。ボタンの下にショートカットの案内を出す。 -->
-        <div class="nav-row">
+        <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
+             役がどちらかは script.js の drawNavRow が決める。
+             下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
+        <div class="nav-row" id="word-nav-row">
             <div class="nav-cell">
                 <button id="word-prev-btn" class="pill-btn">前へ</button>
                 <span class="hint">Ctrl+F</span>
             </div>
-            <div class="nav-cell" id="word-skip-cell">
-                <button id="word-skip-btn" class="pill-btn">わからない</button>
-                <span class="hint">Ctrl+J</span>
-            </div>
             <div class="nav-cell">
-                <button id="word-next-btn" class="pill-btn">次へ</button>
-                <span class="hint">Enter</span>
+                <button id="word-action-btn" class="pill-btn">わからない</button>
+                <span id="word-action-hint" class="hint">Ctrl+J</span>
             </div>
         </div>
 
@@ -109,19 +107,17 @@
             <input id="kun-answer" type="text" placeholder="くんよみ">
         </div>
 
-        <!-- 前へ / わからない / 次へ。ボタンの下にショートカットの案内を出す。 -->
-        <div class="nav-row">
+        <!-- 左は 前へ、右は1つで2役のボタン (わからない / 次へ)。
+             役がどちらかは script.js の drawNavRow が決める。
+             下にショートカットの案内を出す。案内も役と一緒に変わる。 -->
+        <div class="nav-row" id="kanji-nav-row">
             <div class="nav-cell">
                 <button id="prev-btn" class="pill-btn">前へ</button>
                 <span class="hint">Ctrl+F</span>
             </div>
-            <div class="nav-cell" id="skip-cell">
-                <button id="skip-btn" class="pill-btn">わからない</button>
-                <span class="hint">Ctrl+J</span>
-            </div>
             <div class="nav-cell">
-                <button id="next-btn" class="pill-btn">次へ</button>
-                <span class="hint">Enter</span>
+                <button id="action-btn" class="pill-btn">わからない</button>
+                <span id="action-hint" class="hint">Ctrl+J</span>
             </div>
         </div>
 
