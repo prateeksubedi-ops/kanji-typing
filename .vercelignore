@@ -13,6 +13,10 @@ translate-results.json
 CLAUDE.md
 MULTIPLAYER.md
 
+# ふりがなの見はり番 (Playwright)。開発のときだけ手で走らせる。
+furigana-test.js
+furigana-shots/
+
 # Supabase の中身 (ai_content の SQL と Edge Function 「ai」)。
 # これはサイトが配るファイルではなく、Supabase にデプロイするもの。
 # ai.js は配るので、ここには絶対に入れないこと。

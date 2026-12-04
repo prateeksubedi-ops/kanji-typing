@@ -206,7 +206,19 @@ function aiRefresh() {
 //
 // 例文の日本語は 漢字[よみ] の形で表に入っている
 // (賛成[さんせい]は過半数[かはんすう]に達[たっ]した。)。
-// それを <ruby>賛成<rt>さんせい</rt></ruby> に組み直して出す。
+// それを「読みを上に浮かせた組」に組み直して出す:
+//
+//     <span class="fg"><span class="fg-rt">さんせい</span>
+//                      <span class="fg-base">賛成</span></span>
+//
+// **<ruby> は使わない。** ブラウザごとに作りがちがいすぎる。Safari (WebKit)
+// は ruby を専用の組み方で並べるので、style.css の指定が届かない:
+// 読みが土台の左半分ぶんずれ (彼女 の上の かのじょ が左にはみ出す)、
+// 土台のほうは読みの幅に合わせて広げられる (承[うけたまわ] の 承 1字が
+// 15px → 36.9px に伸びて、字が散らばって見えた)。実機の iPhone Safari で
+// 見つかり、Playwright の WebKit でも同じように出た。
+// ふつうの <span> だけで組めば、専用の組み方そのものが無いので、
+// Chromium でも WebKit でも同じ指定がそのまま効く。
 //
 // **innerHTML は使わない。** 中身は Claude が作った文字列なので、タグとして
 // 読ませてはいけない。createElement と textContent だけで組み立てる。
@@ -312,24 +324,58 @@ function markWord(parts, word) {
     return marked;
 }
 
+// 読み1字は土台1字のおよそ何倍の幅か。読みは 10px、土台は 15px で、
+// 広い画面では両方が同じ割合で育つので、この比は画面の大きさに関わらない。
+const FG_RT_RATIO = 0.7;
+
+// 片側にこれだけ (土台 0.5字ぶん) より広くはみ出す組にだけ、左右に小さな
+// すきまを足す。足さないと、となりの組の読みとくっつく:
+// 「音楽[おんがく]を享受[きょうじゅ]」の2つの読みは 1.3px しか空いていなかった。
+const FG_RT_ROOM = 0.5;
+
+// ふりがなの組を1つ作る。読みは style.css で流れから外してあるので、
+// 組の幅は土台そのままになる (= 字づめが崩れない)。
+function furiganaPair(base, reading) {
+    const pair = document.createElement("span");
+    pair.className = "fg";
+
+    const rt = document.createElement("span");
+    rt.className = "fg-rt";
+    rt.textContent = reading;
+
+    const baseBox = document.createElement("span");
+    baseBox.className = "fg-base";
+    baseBox.textContent = base;
+
+    // 土台が先、読みが後。<ruby> と同じ並びなので、読み上げも
+    // 「彼女 かのじょ」の順になる。見た目の上下は style.css が決める
+    // (読みは流れの外にいるので、DOM の順は見た目に関わらない)。
+    pair.appendChild(baseBox);
+    pair.appendChild(rt);
+
+    // 読みが土台より広い分の、片側ぶん。字の数から見つもる (測ると、文を
+    // 出すたびにブラウザに並べ直させることになるので、ここでは測らない)。
+    const over = (reading.length * FG_RT_RATIO - base.length) / 2;
+    if (over > FG_RT_ROOM) {
+        pair.classList.add("fg-wide");
+    }
+
+    return pair;
+}
+
 // 日本語の文を組み立てる。ふりがなが1つでもあったかどうかも返す
 // (出し入れのボタンは、ふりがなの付いた文のときだけ出すため)。
 function furiganaNodes(text, word) {
     const parts = markWord(parseFurigana(text), word);
     const box = document.createDocumentFragment();
-    let hasRuby = false;
+    let hasFurigana = false;
 
     parts.forEach(function (part) {
         let node;
 
         if (part.reading) {
-            hasRuby = true;
-            const ruby = document.createElement("ruby");
-            ruby.appendChild(document.createTextNode(part.base));
-            const rt = document.createElement("rt");
-            rt.textContent = part.reading;
-            ruby.appendChild(rt);
-            node = ruby;
+            hasFurigana = true;
+            node = furiganaPair(part.base, part.reading);
         } else {
             node = document.createTextNode(part.base);
         }
@@ -344,10 +390,68 @@ function furiganaNodes(text, word) {
         box.appendChild(node);
     });
 
-    return { nodes: box, hasRuby: hasRuby };
+    return { nodes: box, hasFurigana: hasFurigana };
 }
 
-// ふりがなを出す / 隠す。rt を消すだけなので、組み直す必要はない。
+// ===== えらんでコピーしたとき =====
+//
+// 読みは style.css の user-select: none で、もともとコピーに入らない。
+// 残る困りごとは**改行**で、組 (.fg) が1つの要素になっているぶん、
+// ブラウザは組の切れ目を行の切れ目と見なして改行を足してしまう
+// (Chromium も WebKit も同じ。<ruby> のときは代わりに読みが
+// 「彼女かのじょは今いま…」と混ざっていた)。
+// えらんだ所が例文の中にすっぽり入っているときだけ、素の文を自分でわたす。
+
+// えらんだ所を囲んでいる例文。例文の外にまたがっていれば null。
+function exampleOf(range) {
+    let node = range.commonAncestorContainer;
+
+    if (node.nodeType === Node.TEXT_NODE) {
+        node = node.parentNode;
+    }
+    return node && node.closest ? node.closest(".ai-example") : null;
+}
+
+// えらんだ所の、読みを抜いた文字。
+function plainSelection(range) {
+    const copy = document.createElement("div");
+
+    copy.appendChild(range.cloneContents());
+    copy.querySelectorAll(".fg-rt").forEach(function (rt) {
+        rt.remove();
+    });
+    return copy.textContent;
+}
+
+function onExampleCopy(event) {
+    const sel = window.getSelection();
+
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        return;
+    }
+
+    const range = sel.getRangeAt(0);
+
+    if (!exampleOf(range) || !event.clipboardData) {
+        return;   // 例文の外。ブラウザに任せる
+    }
+
+    const text = plainSelection(range);
+
+    if (!text) {
+        return;
+    }
+    event.clipboardData.setData("text/plain", text);
+
+    // 書けたことを読み返してから、はじめてブラウザの既定を止める。
+    // 書けていないのに止めると、コピーが空っぽになってしまう
+    // (改行が入るほうが、何も取れないよりはずっとよい)。
+    if (event.clipboardData.getData("text/plain") === text) {
+        event.preventDefault();
+    }
+}
+
+// ふりがなを出す / 隠す。読みを消すだけなので、組み直す必要はない。
 function toggleFurigana() {
     furiganaOn = !furiganaOn;
     saveFurigana();
@@ -450,10 +554,10 @@ function aiDrawSentence(parts, example) {
     }
     parts.example.appendChild(aiTag());
 
-    // ふりがなは rt を消すだけで隠せるので、文は組み直さない。
+    // ふりがなは読みを消すだけで隠せるので、文は組み直さない。
     parts.example.classList.toggle("furigana-off", !furiganaOn);
 
-    parts.furigana.hidden = !built.hasRuby;
+    parts.furigana.hidden = !built.hasFurigana;
     parts.furigana.textContent =
         furiganaOn ? FURIGANA_HIDE_LABEL : FURIGANA_SHOW_LABEL;
 }
@@ -676,3 +780,6 @@ function aiAddExample(pressed) {
     });
     parts.furigana.addEventListener("click", toggleFurigana);
 });
+
+// コピーは1か所で見る (例文の外なら何もしない)。
+document.addEventListener("copy", onExampleCopy);

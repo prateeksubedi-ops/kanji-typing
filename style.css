@@ -1235,7 +1235,7 @@ header button {
         font-size: 28px;
     }
 
-    /* AI の例文。文は少し小さくするが、ふりがな (rt) は 10px のままに
+    /* AI の例文。文は少し小さくするが、ふりがな (.fg-rt) は 10px のままに
        しておく。これ以上下げると、せまい画面でこそ要るものが読めない。 */
     .ai-example {
         font-size: 14px;
@@ -1324,40 +1324,70 @@ header button {
 .ai-example {
     white-space: pre-line;
     font-size: 15px;
-    /* ふりがな (rt) は行の上に出るので、1.7 では前の行とくっつく。 */
+    /* ふりがな (.fg-rt) は行の上に出るので、1.7 では前の行とくっつく。 */
     line-height: 2.1;
     color: var(--muted);
 }
 
-/* ===== ふりがな ===== */
-
-/* ===== 読みのほうが広いときのすきま =====
+/* ===== ふりがな =====
  *
- * 生活[せいかつ] のように、読み (4字 × 10px) が土台 (2字 × 15px) より広いと、
- * ふつうの ruby は**箱を読みの幅まで広げて**しまう。すると 生活 の前後に
- * すきまが空いて、文の字づめがそこだけ崩れる。実測でこうなっていた:
+ * --- <ruby> を使わない理由 ---
  *
- *     生活[せいかつ]   +6.6px     達[たっ]     +2.2px
- *     承[うけたまわ]  +28.2px     過半数[かはんすう] +2.4px
+ * ふりがなは <ruby>/<rt> ではなく、ふつうの <span> で組んである
+ * (ai.js の furiganaPair)。<ruby> はブラウザごとに作りがちがいすぎた:
  *
- * `ruby-align: center` は効かない (Chrome は少ししかはみ出させてくれない。
- * 上の数字はそれを入れて測ったもの)。効くのは **rt を流れから外すこと**:
- * position: absolute にすると ruby の箱は土台そのままの幅になり、読みは
- * 上に浮いて左右へ自由にはみ出す。同じ実測で、どの語も **+0px** になった。
+ *   Chromium … 下の指定どおりに出る。
+ *   WebKit   … ruby を専用の組み方で並べるので、下の指定が届かない。
+ *               読みが土台の左半分ぶんずれ (彼女 の上の かのじょ が左へ)、
+ *               土台のほうは読みの幅まで広げられる
+ *               (承[うけたまわ] の 承 1字が 15px → 36.9px)。
+ *               実機の iPhone Safari で見つかった見た目そのもの。
+ *
+ * span には専用の組み方そのものが無いので、同じ指定が両方で同じように効く。
+ * ふりがなの形を直すときは、必ず WebKit でも見ること
+ * (CLAUDE.md の「ふりがなを直したら WebKit でも見る」)。
+ *
+ * --- 読みのほうが広いときのすきま ---
+ *
+ * 生活[せいかつ] のように、読み (4字 × 10px) が土台 (2字 × 15px) より広いとき、
+ * 読みが流れの中にあると**組の箱が読みの幅まで広がって**しまい、その語の
+ * 前後だけ字づめが崩れる。だから **読みは流れから外す**:
+ * position: absolute にすると組の箱は土台そのままの幅になり、読みは上に
+ * 浮いて左右へ自由にはみ出す。実測で、どの語も素の文と **+0px** になった。
  *
  * 行の高さは .ai-example の line-height: 2.1 が先に空けてあるので、
- * rt が流れから外れても上の行とぶつからない。
- * ふりがなの出し入れ (.furigana-off rt { display: none }) もそのまま効く。 */
-.ai-example ruby {
-    position: relative;   /* rt (absolute) の位置の基準 */
+ * 読みが流れから外れても上の行とぶつからない。
+ * ふりがなの出し入れ (.furigana-off .fg-rt { display: none }) も、流れの
+ * 外にある物を消すだけなので、文はびくとも動かない。 */
+
+/* ふりがなの組ひとつ。inline-block なのは、読みが流れの外にいて
+   並べる相手がいないから (flex にしても積む物が無い)。 */
+.ai-example .fg {
+    display: inline-block;
+    position: relative;   /* .fg-rt (absolute) の位置の基準 */
+    line-height: 1;
+    vertical-align: baseline;
+}
+
+/* 読みが土台よりずっと広い組だけ、左右に小さなすきま。
+   どの組に付けるかは ai.js の furiganaPair が決める。 */
+.ai-example .fg-wide {
+    margin-left: 2px;
+    margin-right: 2px;
+}
+
+.ai-example .fg-base {
+    display: block;
     line-height: 1;
 }
 
 /* 読みそのもの。小さくするが、読めなくなるほどは下げない (10px)。
    色は本文と同じ --muted なので、明るいほうでも暗いほうでも沈まない。
    少しつめてあるのは、はみ出す幅が小さいほど、となりの語の読みと
-   ぶつかりにくいため。 */
-.ai-example rt {
+   ぶつかりにくいため。
+   user-select: none は、文をえらんでコピーしたときに読みが混ざって
+   「彼女かのじょは今いま…」にならないようにするため。 */
+.ai-example .fg-rt {
     position: absolute;
     bottom: 100%;
     left: 50%;
@@ -1369,15 +1399,17 @@ header button {
     letter-spacing: -0.3px;
     color: var(--muted);
     opacity: 0.9;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
-/* 「ふりがなを隠す」。rt を消すだけで、文は組み直さない。 */
-.ai-example.furigana-off rt {
+/* 「ふりがなを隠す」。読みを消すだけで、文は組み直さない。 */
+.ai-example.furigana-off .fg-rt {
     display: none;
 }
 
-/* 今 練習している単語。金色 + 細い下線。
-   下線は土台にだけ引きたいので、rt には引かない。 */
+/* 今 練習している単語。金色 + 細い下線。 */
 .ai-word {
     color: var(--ai-word);
     text-decoration: underline;
@@ -1385,7 +1417,16 @@ header button {
     text-underline-offset: 3px;
 }
 
-.ai-word rt {
+/* 組 (.fg) は inline-block なので、上の下線は中まで届かない
+   (atomic inline の中身には親の text-decoration が伝わらない)。
+   土台にじかに引く。読みには引かない。 */
+.ai-word .fg-base {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.ai-word .fg-rt {
     color: var(--ai-word);
     text-decoration: none;
 }
@@ -1643,7 +1684,7 @@ header button {
         font-size: var(--d-example);
     }
 
-    .answer-panel .ai-example rt {
+    .answer-panel .ai-example .fg-rt {
         font-size: var(--d-furigana);
     }
 
