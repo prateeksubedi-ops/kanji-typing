@@ -21,3 +21,6 @@ furigana-shots/
 # これはサイトが配るファイルではなく、Supabase にデプロイするもの。
 # ai.js は配るので、ここには絶対に入れないこと。
 supabase/
+
+# Claude Code の設定とスキル。サイトとは関わりが無い。
+.claude/

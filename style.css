@@ -2,10 +2,24 @@
    色は全部ここの「カスタムプロパティ」(--name) で決める。
    使うときは var(--name) と書く。
    ダークテーマは下の @media で、この変数を上書きするだけ。
+
+   --- 文字に opacity をかけないこと ---
+
+   小さい字や注記を opacity で薄くすると、色の濃さ (コントラスト) が
+   足りなくなる。--muted は 明 6.05:1 / 暗 6.69:1 とちょうど足りている
+   ところなので、0.8 を掛けただけで 4.5:1 を割る。実際 .hint・意味・
+   ふりがな・場面のふだなど9か所がそうなっていて、全部やめた。
+   **薄い物を出したいときは opacity ではなく、字の大きさで差を付ける。**
+   (押せないボタン .pill-btn:disabled と、抜けた人の行 .offline だけは
+   opacity のままでよい。どちらも「使えない物」なので対象外。)
    =========================================================== */
 
 :root {
     /* --- ページ全体 --- */
+    /* 端末の明暗の設定に、入力欄やスクロールバーなど
+       ブラウザが自分で描く部品も合わせる。 */
+    color-scheme: light dark;
+
     --bg: #FBEAF0;
     --text: #4B1528;
     --muted: #993556;
@@ -15,7 +29,9 @@
     --btn-bg: #FFFFFF;
 
     /* --- 選んだボタン / スタート --- */
-    --accent: #D4537E;
+    /* 白ぬきの文字 (5.28:1) と、ふちだけのピルの文字 (4.56:1) の
+       どちらも 4.5:1 を超える濃さにしてある。これより明るくしないこと。 */
+    --accent: #B2466A;
     --accent-text: #FFFFFF;
 
     /* --- 漢字・単語の表示 --- */
@@ -292,7 +308,6 @@ header button {
 .hint {
     font-size: 11px;
     color: var(--muted);
-    opacity: 0.75;
     letter-spacing: 0.5px;
 }
 
@@ -323,6 +338,23 @@ header button {
     background-color: var(--input-bg);
     color: var(--input-text);
     text-align: center;
+}
+
+/* 案内の文字 (よみにゅうりょく・おんよみ・自由 など)。
+   ブラウザ任せだと灰色の #757575 になり、暗いほうの入力欄 (#0C447C) に
+   対して 2.14:1 しかなかった。単語モードの入力欄にはラベルが無く、この
+   文字だけが「ここに何を書くか」の案内なので、ほかの注記と同じ --muted に
+   そろえる (明 7.00:1 / 暗 4.67:1。音読み・訓読みの色つきの箱の上でも
+   6.0:1 以上ある)。
+   opacity: 1 は Firefox 用。放っておくと 0.54 を掛けられてしまい、
+   一番上に書いた「文字に opacity をかけない」が破られる。 */
+#answer::placeholder,
+#custom-count::placeholder,
+.name-input::placeholder,
+.code-input::placeholder,
+.reading-row input::placeholder {
+    color: var(--muted);
+    opacity: 1;
 }
 
 #answer {
@@ -413,11 +445,10 @@ header button {
 }
 
 /* 答えを見せている間、入力の箱は読み取り専用になる。
-   色はそのままで、うすくして「もう入れられない」ことを伝える。 */
-.reading-row input:read-only,
-#answer:read-only {
-    opacity: 0.55;
-}
+   前は opacity で薄くしていたが、そこに出ているのは「正解そのもの」で、
+   いちばん読んでほしい文字がいちばん読みにくくなっていた
+   (実測 2.33:1。4.5:1 が要る)。読み取り専用であることは、答えが出ている
+   ことと、打っても入らないことで分かるので、薄くするのはやめた。 */
 
 /* ===== 判定と答えの表示 ===== */
 
@@ -467,12 +498,11 @@ header button {
     font-weight: bold;
 }
 
-/* 英語の意味は小さめ・うすめ */
+/* 英語の意味は小さめ。うすくはしない (一番上の「opacity をかけない」)。 */
 .reveal-meanings,
 .skipped-meaning {
     font-size: 14px;
     color: var(--muted);
-    opacity: 0.8;
 }
 
 /* ===== 結果画面 ===== */
@@ -876,7 +906,6 @@ header button {
 #player-count {
     font-size: 14px;
     font-weight: normal;
-    opacity: 0.8;
 }
 
 #player-list {
@@ -1269,12 +1298,11 @@ header button {
 }
 
 /* 「場面: 仕事」。文より先に目に入ってほしいので上に置くが、
-   読むものではないので小さく薄く。 */
+   読むものではないので小さくする (薄くはしない)。 */
 .ai-context {
     margin: 0 0 2px;
     font-size: 11px;
     color: var(--muted);
-    opacity: 0.8;
 }
 
 /* ‹ 2 / 3 › 例文の行き来。 */
@@ -1316,7 +1344,6 @@ header button {
     margin-top: 6px;
     font-size: 11px;
     color: var(--muted);
-    opacity: 0.8;
 }
 
 /* 例文。「日本語の文 / その訳」の2行を1つの文字列で持っているので、
@@ -1398,7 +1425,6 @@ header button {
     font-weight: normal;
     letter-spacing: -0.3px;
     color: var(--muted);
-    opacity: 0.9;
     pointer-events: none;
     -webkit-user-select: none;
     user-select: none;
@@ -1484,7 +1510,6 @@ header button {
     font-size: 10px;
     white-space: nowrap;
     color: var(--muted);
-    opacity: 0.9;
 }
 
 /* 「取得できませんでした」。出ているものは消さずに、下に足すだけ。 */
@@ -1713,7 +1738,6 @@ header button {
         margin: 0;
         font-size: var(--d-small-btn);
         color: var(--muted);
-        opacity: 0.7;
     }
 
     /* 答えが出たら引っこめる。.revealed は script.js の setRevealed が
