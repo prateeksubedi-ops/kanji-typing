@@ -7,6 +7,11 @@ package-lock.json
 # Screenshots from furigana-test.js
 furigana-shots/
 
+# Claude Code skills dropped in here are third-party content (ECC, MIT, by
+# another author), not part of the site. .claude/settings.json IS committed,
+# so ignore only this subfolder, never .claude/ itself.
+.claude/skills/
+
 # Environment files and secrets
 .env
 .env.*
