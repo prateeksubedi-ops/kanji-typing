@@ -69,6 +69,10 @@
     /* AI の例文の中で、今 練習している単語に付ける色 (金色)。
        明るい背景なので、濃いめの金にしてある。 */
     --ai-word: #9A6B00;
+
+    /* --- マウスを乗せたとき (下の @media (hover: hover)) --- */
+    --accent-strong: #A03F5F;   /* 塗りつぶしのボタン。白ぬきで 6.23:1 */
+    --hover-bg: #FFFFFF;        /* ふちだけのボタンに付ける面。文字は 5.28:1 */
 }
 
 /* 端末の設定がダークのときだけ、色を入れ替える。
@@ -112,6 +116,10 @@
 
         /* 暗いほうは漢字と同じ金色 */
         --ai-word: #FAC775;
+
+        /* 暗いほうは「濃く」ではなく「明るく」が強調になる。 */
+        --accent-strong: #FFAF2B;   /* 7.73:1 */
+        --hover-bg: #0A3C6C;        /* 文字は 5.15:1 */
     }
 }
 
@@ -1521,6 +1529,80 @@ header button {
 
 .ai-note[hidden] {
     display: none;
+}
+
+/* ===== マウスを乗せたとき (hover) =====
+ *
+ * 押せる物は全部、乗せたときに見た目が変わる。前は ☰ のメニューの中だけ
+ * だった (65個のボタンのうち2個)。
+ *
+ * **@media (hover: hover) で囲うこと。** 指でさわる端末には「乗せている」
+ * 状態が無いので、囲わないと押した後の見た目が、指を離しても次に別の所を
+ * 押すまで残ってしまう。
+ *
+ * 分け方は3つだけ:
+ *   塗りつぶし           → もう少し強い色 (--accent-strong)
+ *   ふちだけ・地の上      → 面を付ける (--hover-bg) + アクセント色
+ *   小さいボタン          → 色だけ (地が画面の幅で変わるので面を付けられない)
+ *
+ * **面の色を変えるときは、その上の文字の濃さを測り直すこと。**
+ * ふちだけのピルの文字はアクセント色で、地の上では 明 4.56:1 とぎりぎり
+ * なので、面しだいで 4.5:1 を割る (一番上の「opacity をかけない」と同じ話)。
+ */
+@media (hover: hover) {
+
+    /* --- 塗りつぶしのボタン --- */
+    .options button.selected:hover,
+    #start-btn:hover,
+    #home-btn:hover,
+    #create-room-btn:hover,
+    #join-room-btn:hover,
+    #lobby-start-btn:not(:disabled):hover,
+    #again-btn:hover,
+    #quit-confirm:hover,
+    .pill-btn.filled:not(:disabled):hover,
+    .lang-toggle button.active:hover {
+        background-color: var(--accent-strong);
+        border-color: var(--accent-strong);
+        /* **color も必ず書くこと。** 下の「ふちだけ」の規則が
+           color: var(--accent) を指定していて、塗りつぶしの側でそれを
+           打ち消さないと、アクセント色の面にアクセント色の字が乗る
+           (実測 1.18:1。読めない)。実際そう書いて気づいた。 */
+        color: var(--accent-text);
+    }
+
+    /* --- ふちだけで、ページの地 (--bg) の上にある物 --- */
+    .options button:hover,
+    .pill-btn:not(:disabled):hover,
+    .back-btn:hover {
+        background-color: var(--hover-bg);
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    /* --- 答えの下の小さなボタン --- */
+    /* この4つは、せまい画面では地が --bg、広い画面では答えの箱の
+       --dialog-bg の上に乗る。どちらでも効く面の色が無いので、
+       面ではなく色とふちで知らせる。 */
+    .lang-toggle button:hover,
+    .ai-actions button:not(:disabled):hover,
+    .furigana-btn:hover,
+    .ai-arrow:not(:disabled):hover {
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    /* --- 確認ボックスの「続ける」 --- */
+    /* 箱の中 (--dialog-bg) にいるので --hover-bg では差が出ない。
+       ☰ のメニューと同じく --bg を敷く。 */
+    #quit-cancel:hover {
+        background-color: var(--bg);
+    }
+
+    /* --- ヘッダーの ☰ ⚙ ✕ は字だけなので、色だけ --- */
+    header button:hover {
+        color: var(--accent);
+    }
 }
 
 /* ===== 広い画面のための入れ物 (せまい画面では「無い」ことにする) =====
