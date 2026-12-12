@@ -34,9 +34,26 @@
     --accent: #B2466A;
     --accent-text: #FFFFFF;
 
+    /* --- 書体 --- */
+    /* 素の sans-serif / serif だと、日本語に何が使われるかは端末まかせに
+       なる (Windows は遊ゴシック、Mac は ヒラギノ、Android は Noto)。
+       太さも字面もちがうので、同じ画面がまるで別物に見えていた。
+       Web フォントは日本語だと数 MB になり、このサイトは「作らずに置くだけ」
+       なので入れない。かわりに**端末に入っている日本語の書体を名指しする**。
+       先頭の欧文 (system-ui …) は Ctrl+F・N5・ABCD のような字のためで、
+       これらには かな・漢字 が無いので、日本語は自然と後ろの書体に落ちる。
+       書体はテーマで変わらないので、ここ一か所だけ (暗いほうが変えるのは
+       下の --kanji-font だけ)。 */
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto,
+        "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+        "Yu Gothic UI", "Yu Gothic", Meiryo,
+        "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+    --font-serif: "Hiragino Mincho ProN", "Yu Mincho", YuMincho,
+        "Noto Serif JP", "Noto Serif CJK JP", serif;
+
     /* --- 漢字・単語の表示 --- */
     --kanji-color: #4B1528;
-    --kanji-font: sans-serif;
+    --kanji-font: var(--font-sans);
     --card-bg: #FFFFFF;
     --card-shadow: 0 2px 10px rgba(75, 21, 40, 0.10);
 
@@ -90,7 +107,7 @@
         --accent-text: #412402;
 
         --kanji-color: #FAC775;
-        --kanji-font: serif;
+        --kanji-font: var(--font-serif);
         --card-bg: transparent;      /* ダークではカードにしない */
         --card-shadow: none;
 
@@ -129,7 +146,7 @@
    中身が短くても背景が画面いっぱいになるのはこの min-height のため。
    padding を高さに含めたいので box-sizing: border-box。 */
 body {
-    font-family: sans-serif;
+    font-family: var(--font-sans);
     text-align: center;
     background-color: var(--bg);
     color: var(--text);
@@ -187,6 +204,7 @@ header {
 
 header button {
     font-size: 24px;
+    font-family: inherit;
     background: none;
     border: none;
     color: var(--text);
@@ -222,6 +240,7 @@ header button {
 
 .options button {
     font-size: 20px;
+    font-family: inherit;
     padding: 12px 20px;
     border: 1.5px solid var(--border);
     border-radius: 10px;
@@ -240,6 +259,7 @@ header button {
 #start-btn,
 #home-btn {
     font-size: 22px;
+    font-family: inherit;
     padding: 14px 48px;
     border: none;
     border-radius: 999px;
@@ -343,11 +363,15 @@ header button {
 
 /* ===== 入力欄 ===== */
 
+/* font-family: inherit が要る。フォーム部品は放っておくと
+   ブラウザが勝手に決めた書体になり、本文と別の日本語書体で出る。
+   (.code-input はこの後で monospace に上書きしている。) */
 #answer,
 #custom-count,
 .name-input,
 .code-input,
 .reading-row input {
+    font-family: inherit;
     border-radius: 12px;
     border: 2px solid var(--input-border);
     background-color: var(--input-bg);
